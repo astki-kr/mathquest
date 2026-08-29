@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-ssr
+.DS_Store
+*.local
+.vite
+.claude-sync/
+*.tsbuildinfo
+
+# Local Claude-project sync bookkeeping, not part of the app
+SYNC.md

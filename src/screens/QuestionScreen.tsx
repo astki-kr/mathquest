@@ -1,0 +1,206 @@
+import { useEffect, useMemo, useState } from 'react'
+import { ChoiceGrid } from '../components/ChoiceGrid'
+import { GlossaryCard } from '../components/GlossaryCard'
+import { Keypad } from '../components/Keypad'
+import { Scaffold } from '../components/Scaffold'
+import { getSkill } from '../skills'
+import { useStore } from '../store/useStore'
+
+export function QuestionScreen() {
+  const {
+    served, phase, attempt, clueOpen, lastXp, levelUp, reserved,
+    answer, advance, showClue, acknowledgeGlossary, endEarly, engine, save,
+  } = useStore()
+
+  const [value, setValue] = useState('')
+  const [tried, setTried] = useState<string[]>([])
+  const [scaffoldVisible, setScaffoldVisible] = useState(false)
+
+  const q = served?.question
+  const lang = served?.lang ?? 'en'
+  const prompt = q ? (lang === 'de' ? q.prompt_de : q.prompt_en) : ''
+
+  // Levels 3-5 of word problems fade the scaffold out: always shown, then on
+  // request or after a pause, then not at all.
+  const scaffoldMode = useMemo(() => {
+    if (!q?.steps) return 'none' as const
+    if (q.level <= 3) return 'always' as const
+    if (q.level === 4) return 'delayed' as const
+    return 'none' as const
+  }, [q])
+
+  useEffect(() => {
+    setValue('')
+    setTried([])
+    setScaffoldVisible(scaffoldMode === 'always')
+    if (scaffoldMode !== 'delayed') return
+    const t = setTimeout(() => setScaffoldVisible(true), 10_000)
+    return () => clearTimeout(t)
+  }, [q?.id, scaffoldMode])
+
+  if (!served || !q) return null
+
+  if (phase === 'glossary') {
+    return <GlossaryCard terms={served.introduceTerms} onContinue={acknowledgeGlossary} />
+  }
+
+  const answering = phase === 'asking' || phase === 'hint'
+  const total = engine?.plannedLength ?? 0
+  const isTopic = engine?.config.mode === 'topic'
+  const skillLevel = save.skills[q.skillId]?.level ?? q.level
+
+  const submit = (v: string) => {
+    if (!v.trim()) return
+    if (q.answerType === 'choice') setTried((t) => [...t, v])
+    answer(v)
+    setValue('')
+  }
+
+  return (
+    <div className="max-w-2xl mx-auto px-5 py-5 flex flex-col min-h-screen">
+      <header className="flex items-center justify-between text-sm text-muted mb-4">
+        <button onClick={endEarly} className="py-2 pr-3">
+          ← Finish
+        </button>
+        <div className="flex items-center gap-2">
+          <span>{getSkill(q.skillId).name_en}</span>
+          <span
+            className={`text-[10px] font-bold px-2 py-1 rounded-full ${
+              lang === 'de' ? 'bg-accent2/20 text-accent2' : 'bg-edge/60 text-muted'
+            }`}
+          >
+            {lang.toUpperCase()}
+          </span>
+        </div>
+        <span>{total > 0 ? `${served.position} / ${total}` : served.position}</span>
+      </header>
+
+      {isTopic && (
+        <div className="mb-4">
+          <div className="flex items-baseline justify-between text-sm">
+            <span className="font-medium">
+              {getSkill(q.skillId).name_en} — Level {skillLevel} of 10
+            </span>
+            <span className="text-muted text-xs truncate ml-3">
+              {getSkill(q.skillId).ladder[skillLevel - 1]}
+            </span>
+          </div>
+          <div className="mt-2 flex gap-1">
+            {Array.from({ length: 10 }, (_, i) => (
+              <div
+                key={i}
+                className={`h-1.5 flex-1 rounded-full ${
+                  i < skillLevel ? 'bg-accent2' : 'bg-edge'
+                }`}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="flex-1 flex flex-col justify-center gap-5 py-2">
+        <p className="text-2xl sm:text-3xl leading-snug font-medium animate-rise" key={q.id + lang}>
+          {prompt}
+        </p>
+
+        {q.steps && scaffoldVisible && answering && <Scaffold steps={q.steps} lang={lang} />}
+
+        {clueOpen && q.hint && answering && (
+          <div className="card p-4 bg-surface border-accent2/30 animate-rise">
+            <div className="text-xs uppercase tracking-wide text-accent2 mb-1">Clue</div>
+            <p className="text-slate-200">{q.hint}</p>
+          </div>
+        )}
+
+        {phase === 'correct' && <CorrectPanel xp={lastXp} levelUp={levelUp} explanation={q.explanation} />}
+
+        {phase === 'explain' && (
+          <div className="card p-5 bg-surface border-soft/30 animate-rise space-y-2">
+            {reserved ? (
+              <>
+                <div className="text-soft font-semibold">Let's try that one in English.</div>
+                <p className="text-slate-300 text-sm">
+                  That was a word question, not a maths one — the same problem is coming straight back.
+                </p>
+              </>
+            ) : (
+              <>
+                <div className="text-soft font-semibold">Let's work it through.</div>
+                <p className="text-slate-200">{q.explanation}</p>
+                <p className="text-sm text-muted pt-1">The answer was {String(q.answer)}.</p>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="pb-4 space-y-3">
+        {answering && (
+          <>
+            {!clueOpen && q.hint && (
+              <button className="w-full text-center text-accent2 py-3 font-medium" onClick={showClue}>
+                Give me a clue
+              </button>
+            )}
+            {scaffoldMode === 'delayed' && !scaffoldVisible && (
+              <button className="w-full text-center text-muted text-sm py-1" onClick={() => setScaffoldVisible(true)}>
+                Break it into steps
+              </button>
+            )}
+            {phase === 'hint' && (
+              <div className="text-center text-soft font-medium">
+                {attempt === 2 ? 'Almost — have another go.' : ''}
+              </div>
+            )}
+            {q.answerType === 'choice' && q.choices ? (
+              <ChoiceGrid choices={q.choices} onPick={submit} tried={tried} />
+            ) : (
+              <Keypad
+                value={value}
+                onChange={setValue}
+                onSubmit={() => submit(value)}
+                extraKeys={q.answerType === 'text' ? ['/', 'r', '.', ' '] : ['.']}
+              />
+            )}
+          </>
+        )}
+
+        {(phase === 'correct' || phase === 'explain') && (
+          <button className="btn-primary w-full" onClick={advance}>
+            {reserved ? 'Try it in English' : 'Next'}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function CorrectPanel({
+  xp,
+  levelUp,
+  explanation,
+}: {
+  xp: number
+  levelUp: { skillId: string; to: number } | null
+  explanation: string
+}) {
+  return (
+    <div className="space-y-3">
+      <div className="card p-5 bg-accent/10 border-accent/40 animate-pop relative">
+        <div className="flex items-center justify-between">
+          <span className="text-accent text-xl font-bold">Right.</span>
+          {xp > 0 && <span className="text-accent font-semibold animate-float">+{xp} XP</span>}
+        </div>
+        <p className="text-slate-300 text-sm mt-2">{explanation}</p>
+      </div>
+      {levelUp && (
+        <div className="card p-5 bg-accent2/10 border-accent2/40 animate-pop">
+          <div className="text-accent2 font-bold text-lg">
+            {getSkill(levelUp.skillId).name_en} — Level {levelUp.to}
+          </div>
+          <p className="text-slate-300 text-sm mt-1">That one moved you up a level.</p>
+        </div>
+      )}
+    </div>
+  )
+}

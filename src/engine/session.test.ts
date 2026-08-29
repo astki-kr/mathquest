@@ -1,0 +1,219 @@
+import { describe, expect, it } from 'vitest'
+import { GATED_SKILLS, getSkill } from '../skills'
+import { SessionEngine } from './session'
+import { emptySave } from '../store/save'
+import { makeLearner, pCorrect, responseMs } from './simulate'
+
+function playThrough(engine: SessionEngine, correct: boolean | ((skillId: string, level: number) => boolean)) {
+  const served: ReturnType<SessionEngine['next']>[] = []
+  let guard = 0
+  for (;;) {
+    if (guard++ > 200) break
+    const q = engine.next()
+    if (!q) break
+    served.push(q)
+    for (const t of q.introduceTerms) engine.introduceTerm(t)
+    const ok = typeof correct === 'function' ? correct(q.question.skillId, q.question.level) : correct
+    engine.submit({ firstTryCorrect: ok, secondTryCorrect: ok ? null : true, hintUsed: false, ms: 5000 })
+  }
+  return served
+}
+
+describe('session composition', () => {
+  it('serves a 12-question quick session', () => {
+    const save = emptySave()
+    const engine = new SessionEngine(save, { mode: 'quick', length: 12 })
+    const served = playThrough(engine, true)
+    expect(served.length).toBeGreaterThanOrEqual(12)
+  })
+
+  it('never opens on a weak-area skill', () => {
+    for (let i = 0; i < 40; i++) {
+      const save = emptySave()
+      // Open the gate so weak skills are eligible at all.
+      for (const id of ['arith_add_sub', 'arith_mul', 'series']) save.skills[id].level = 5
+      const engine = new SessionEngine(save, { mode: 'quick', length: 12 })
+      const first = engine.next()!
+      expect(getSkill(first.question.skillId).kind).not.toBe('weak')
+    }
+  })
+
+  it('never closes on a weak-area skill, and closes at a mastered level', () => {
+    for (let i = 0; i < 25; i++) {
+      const save = emptySave()
+      for (const id of ['arith_add_sub', 'arith_mul', 'series']) save.skills[id].level = 5
+      const engine = new SessionEngine(save, { mode: 'quick', length: 12 })
+      const served = playThrough(engine, true)
+      const last = served[served.length - 1]!
+      expect(getSkill(last.question.skillId).kind).not.toBe('weak')
+      const st = save.skills[last.question.skillId]
+      expect(last.question.level).toBeLessThanOrEqual(Math.max(1, st.level - 1) + 1)
+    }
+  })
+
+  it('places the stretch question early, never late', () => {
+    for (let i = 0; i < 25; i++) {
+      const save = emptySave()
+      const engine = new SessionEngine(save, { mode: 'quick', length: 12 })
+      const served = playThrough(engine, true)
+      const stretchAt = served.findIndex((s) => s!.bucket === 'stretch')
+      if (stretchAt >= 0) expect(stretchAt).toBeLessThanOrEqual(3)
+    }
+  })
+
+  it('never serves two consecutive questions from the same skill', () => {
+    for (let i = 0; i < 20; i++) {
+      const save = emptySave()
+      const engine = new SessionEngine(save, { mode: 'quick', length: 12 })
+      const served = playThrough(engine, true)
+      for (let j = 1; j < served.length; j++) {
+        expect(served[j]!.question.skillId).not.toBe(served[j - 1]!.question.skillId)
+      }
+    }
+  })
+
+  it('keeps weak skills out of quick sessions until three others reach level 4', () => {
+    const save = emptySave()
+    for (let i = 0; i < 15; i++) {
+      const engine = new SessionEngine(save, { mode: 'quick', length: 12 })
+      const served = playThrough(engine, true)
+      for (const s of served) expect(GATED_SKILLS).not.toContain(s!.question.skillId)
+      // Undo any level-ups so the gate stays shut for the next round.
+      for (const id of Object.keys(save.skills)) save.skills[id].level = 1
+    }
+  })
+
+  it('lets topic practice start at their stored level, not level 1', () => {
+    const save = emptySave()
+    save.skills.percentages.level = 6
+    save.skills.percentages.highWaterMark = 6
+    const engine = new SessionEngine(save, { mode: 'topic', length: 8, topicSkillId: 'percentages' })
+    const served = playThrough(engine, true)
+    expect(served.every((s) => s!.question.skillId === 'percentages')).toBe(true)
+    expect(Math.max(...served.map((s) => s!.question.level))).toBeGreaterThanOrEqual(5)
+  })
+
+  it('lets topic practice reach a gated weak skill they chose themselves', () => {
+    const save = emptySave()
+    const engine = new SessionEngine(save, { mode: 'topic', length: 8, topicSkillId: 'deduction' })
+    const served = playThrough(engine, true)
+    expect(served.every((s) => s!.question.skillId === 'deduction')).toBe(true)
+  })
+
+  it('serves a 3-question and a 5-question daily challenge', () => {
+    for (const length of [3, 5]) {
+      const save = emptySave()
+      const engine = new SessionEngine(save, { mode: 'daily', length })
+      const served = playThrough(engine, true)
+      expect(served.length).toBeGreaterThanOrEqual(length)
+    }
+  })
+})
+
+describe('German layer', () => {
+  it('serves every fifth question in German once vocabulary is known', () => {
+    const save = emptySave()
+    const engine = new SessionEngine(save, { mode: 'quick', length: 12 })
+    const served = playThrough(engine, true)
+    const german = served.filter((s) => s!.lang === 'de')
+    // At most 2 new terms a day, so early sessions carry only a little German.
+    expect(german.length).toBeGreaterThanOrEqual(1)
+    for (const g of german) expect(g!.position % 5).toBe(0)
+  })
+
+  it('re-serves a missed German question in English without touching the skill', () => {
+    const save = emptySave()
+    const engine = new SessionEngine(save, { mode: 'quick', length: 12 })
+    let checked = false
+    let guard = 0
+    for (;;) {
+      if (guard++ > 100) break
+      const q = engine.next()
+      if (!q) break
+      for (const t of q.introduceTerms) engine.introduceTerm(t)
+      if (q.lang === 'de' && !checked) {
+        const before = { ...save.skills[q.question.skillId] }
+        const r = engine.submit({ firstTryCorrect: false, secondTryCorrect: false, hintUsed: false, ms: 5000 })
+        expect(r.reservedInEnglish).toBe(true)
+        expect(r.counted).toBe(false)
+        // Skill state untouched: it was a vocabulary problem, not a maths one.
+        expect(save.skills[q.question.skillId].totalSeen).toBe(before.totalSeen)
+        expect(save.skills[q.question.skillId].level).toBe(before.level)
+        // The very next question is the same one, in English.
+        const again = engine.next()!
+        expect(again.lang).toBe('en')
+        expect(again.question.id).toBe(q.question.id)
+        engine.submit({ firstTryCorrect: true, secondTryCorrect: null, hintUsed: false, ms: 5000 })
+        checked = true
+        continue
+      }
+      engine.submit({ firstTryCorrect: true, secondTryCorrect: null, hintUsed: false, ms: 5000 })
+    }
+    expect(checked).toBe(true)
+  })
+
+  it('introduces at most two new German terms per day', () => {
+    const save = emptySave()
+    for (let i = 0; i < 6; i++) {
+      const engine = new SessionEngine(save, { mode: 'quick', length: 12 })
+      playThrough(engine, true)
+    }
+    expect(Object.keys(save.vocab).length).toBeLessThanOrEqual(2)
+  })
+})
+
+describe('XP', () => {
+  it('only ever goes up, including after misses and hints', () => {
+    const save = emptySave()
+    const learner = makeLearner(7)
+    const engine = new SessionEngine(save, { mode: 'quick', length: 12 })
+    let last = save.xp
+    let guard = 0
+    for (;;) {
+      if (guard++ > 100) break
+      const q = engine.next()
+      if (!q) break
+      for (const t of q.introduceTerms) engine.introduceTerm(t)
+      const ok = learner.rand() < pCorrect(learner, q.question.skillId, q.question.level)
+      engine.submit({
+        firstTryCorrect: ok,
+        secondTryCorrect: ok ? null : false,
+        hintUsed: true,
+        ms: responseMs(learner, q.question.skillId, q.question.level),
+      })
+      expect(save.xp).toBeGreaterThanOrEqual(last)
+      last = save.xp
+    }
+  })
+
+  it('awards full XP for a second-attempt-correct', () => {
+    const save = emptySave()
+    const engine = new SessionEngine(save, { mode: 'quick', length: 12 })
+    engine.next()
+    const r = engine.submit({ firstTryCorrect: false, secondTryCorrect: true, hintUsed: true, ms: 9000 })
+    expect(r.xpEarned).toBeGreaterThanOrEqual(10)
+    expect(r.counted).toBe(true)
+  })
+})
+
+describe('session summary', () => {
+  it('reports a count of correct answers, never a fraction or a percentage', () => {
+    const save = emptySave()
+    const engine = new SessionEngine(save, { mode: 'quick', length: 12 })
+    playThrough(engine, true)
+    const summary = engine.finish()
+    expect(summary.correct).toBeGreaterThan(0)
+    expect(summary.line).not.toMatch(/%|\d+\s*\/\s*\d+/)
+  })
+
+  it('writes the event log and lifetime totals after every answer', () => {
+    const save = emptySave()
+    const engine = new SessionEngine(save, { mode: 'quick', length: 12 })
+    engine.next()
+    engine.submit({ firstTryCorrect: true, secondTryCorrect: null, hintUsed: false, ms: 4200 })
+    expect(save.events).toHaveLength(1)
+    expect(save.events[0].qType).toBeTruthy()
+    expect(save.totals.questions).toBe(1)
+    expect(save.totals.firstTryCorrect).toBe(1)
+  })
+})

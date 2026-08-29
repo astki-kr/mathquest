@@ -1,0 +1,217 @@
+# MathQuest
+
+Adaptive mental-math practice for one child. Local-first, offline, no backend,
+no login, no network calls. Built from `spec.md`.
+
+There is **no question bank**. Every question is produced by a generator
+function with difficulty parameters, so the content is infinite and the adaptive
+engine can dial difficulty continuously.
+
+---
+
+## Installing it on the iPad
+
+You will forget these, so they live here:
+
+1. Open the Pages URL in **Safari** — not Chrome. Add to Home Screen behaves
+   differently in other browsers.
+2. Share → **Add to Home Screen** → name it.
+3. Launch it from the Home Screen icon. It opens fullscreen with no browser
+   chrome and, critically, gets the more durable storage treatment that Safari
+   gives home-screen web apps rather than tabs.
+
+After the first load it works fully offline — on a plane, in the car, on hotel
+wifi.
+
+---
+
+## Running it locally
+
+```sh
+npm install
+npm run dev        # http://localhost:5173
+npm test           # generators, engine, simulation, and UI
+npm run build      # production build into dist/
+npm run simulate   # tuning harness: accuracy, level convergence
+npm run sweep      # guardrail breach rates across 15,000 simulated sessions
+```
+
+Node 20 or newer.
+
+---
+
+## Deploying
+
+Hosted free on GitHub Pages, installed to the Home Screen as a PWA. No app
+store, no developer account, no expiry.
+
+1. Push this folder to a GitHub repo.
+2. Repo Settings → Pages → **Source: GitHub Actions**.
+3. Push to `main`. `.github/workflows/deploy.yml` builds and deploys.
+
+The workflow sets `BASE_PATH` from the repo name automatically. If you build
+locally for Pages, set it yourself:
+
+```sh
+BASE_PATH=/mathquest/ npm run build
+```
+
+Getting `base` wrong is the single most common failure here — the app loads a
+blank page because every asset path 404s.
+
+The service worker updates silently in the background and applies on next
+launch. There is deliberately no update prompt.
+
+---
+
+## How it works
+
+### The adaptive engine
+
+Per skill, the engine keeps a level (1–10), a rolling window of recent answers,
+and a spaced-repetition queue. After every answer it evaluates promotion and
+demotion for that skill only.
+
+- **Promote** on three consecutive correct at the current level, or on the last
+  five being ≥80% with a median response time under the level's threshold.
+- **Fast-track** two levels on three consecutive correct all answered in under
+  half the threshold. Once per session.
+- **Demote** on two consecutive misses at the current level. Never below
+  `highWaterMark − 2`, so a bad day cannot erase a month. **Demotion is silent** —
+  level-ups are celebrated, level-downs are never shown.
+
+Only questions served **at or above** the current level count toward those
+streaks. Questions served below it are confidence work: they are expected to get
+them right, so they carry no information about whether the level should move.
+Counting them would ratchet the level upward with nothing able to bring it back.
+
+### The 85–90% accuracy target
+
+The spec sets a target of 85–90% first-attempt accuracy — higher than the usual
+80% adaptive target, because this learner is discouraged by wrong answers.
+
+Those two things are in tension: a three-up/two-down ladder settles a learner
+near 57% accuracy *at the frontier*, and no arrangement of the serving mix
+changes what the ladder converges to. What it does change is how many questions
+sit at that frontier.
+
+So the confidence bucket is closed-loop. A minority of confidence questions are
+served exactly at the current level — those are the frontier probes the
+promotion and demotion rules read. The rest are served one to three levels
+below, and how far below is steered by their measured accuracy: under target it
+drops further, over target it moves back up. The level still tracks their ability;
+the controller only decides which rung gets served.
+
+`npm run simulate` reports where this lands and `npm run sweep` measures the
+guardrail breach rates across 15,000 sessions and 25 independent seeds:
+
+| | |
+|---|---|
+| First-attempt accuracy on **taught** questions | **0.86** — inside the band |
+| First-attempt accuracy on **everything they see** | **0.90** |
+| Level vs true ability | mean signed error **−0.6** (erring easy, as specified) |
+| Sessions not ending on a win | **0 of 15,000** |
+| Sessions under the 70% floor | **0 of 15,000** |
+| Sessions with three misses in a row | **2 of 15,000** (0.013%) |
+
+The two accuracy numbers differ because the discouragement guardrails add
+questions that are deliberately easy — recovery questions after two misses,
+mastered-level session closers, and the extra closers that guarantee a session
+ends on a win. Those are about 37% of what they answer. The controller regulates
+the taught questions into the spec's 85–90% band; the guardrails then lift their
+*experienced* accuracy a few points above it. That is the intended direction of
+error — the spec says to err toward too easy rather than too hard.
+
+### The discouragement guardrails
+
+These override everything else, and the simulation test asserts them:
+
+- **Two misses in a row are always answered with level 1 of whichever skill they
+  gets right most often**, until they have two correct in a row. Not "a bit easier"
+  — the bottom of the ladder, because a stored level can sit above their true
+  ability but their hit rate cannot. This part is absolute: it is the engine's own
+  decision, and the test asserts zero breaches.
+
+  Whether they then *gets* that question right is not the engine's to decide, so
+  "no session ever contains three consecutive misses" cannot be guaranteed
+  outright — only made vanishingly unlikely. Measured across 15,000 simulated
+  sessions: **2 sessions, 0.013%**. The test bounds a regression at 15× that.
+- Every session ends on a correct answer at a mastered level. If the planned
+  questions run out on a miss, the session quietly extends with easier ones.
+- No full-length session drops below 70% accuracy. (A three-question daily
+  cannot be rescued to 70% without doubling its length, so for those the
+  guarantee is only that it ends on a win.)
+- A first incorrect answer is never a failure state — it shows a clue and
+  re-opens the input. Only the second attempt records an outcome, and a
+  second-attempt-correct still earns full XP.
+- No failure vocabulary anywhere in the UI. No red, no buzzers, no shaking. A
+  test drives a whole deliberately-missed session and asserts the rendered DOM
+  never contains any of it.
+- XP only ever goes up. Nothing subtracts it — not hints, not misses, not slow
+  answers.
+
+### Timing
+
+Response time is recorded silently and used **only** for promotion, never for
+demotion — slow-and-correct is never punished. There is no visible timer;
+visible timers create anxiety and push guessing.
+
+### The German layer
+
+Every fifth question is served in German, using only vocabulary already
+introduced. At most two new terms a day, each shown as a glossary card first. A
+German question answered incorrectly **does not count as a skill error** — it is
+re-served in English, and if they get it right there, the issue was vocabulary,
+not maths.
+
+---
+
+## Layout
+
+```
+src/
+  skills/        one file per skill: 10-rung ladder + pure generator
+  engine/        adaptive rules, spaced repetition, session composition
+  store/         localStorage persistence, migration, merge, streak
+  screens/       home, daily setup, skill map, question, summary, vocab, parent, viewer
+  components/    keypad, choices, scaffold, rings, charts
+  i18n/          the German vocabulary list
+  lib/           seeded RNG, stats, backup, milestones
+```
+
+Generators are **pure functions of `(level, rng)`**, so every question in a test
+is reproducible from a seed. The question-*instance* seed is seedable too
+(`seedQuestionIds`), which matters more than it looks: the variant a generator
+picks decides the question's `qType`, `qType` drives the spaced-repetition
+queue, and the queue decides what gets served next. Left on the clock, a failing
+simulation could not be replayed. `src/skills/generators.test.ts` runs every
+generator at every level across 60 seeds and checks the answer is computable,
+multiple-choice contains the answer exactly once, and nothing renders as
+`undefined` or `NaN`.
+
+---
+
+## Backups
+
+Storage is `localStorage` under a single key, written after every answer. Safari
+can clear script-writable storage for sites unused for seven days, which is the
+main practical reason to install to the Home Screen rather than bookmark it.
+
+Treat local storage as something that can vanish:
+
+- The app asks for durable storage on first launch, silently.
+- **Export** in the parent view produces `mathquest-backup-YYYY-MM-DD.json`. On
+  iPadOS the share sheet saves it into Files or iCloud Drive in two taps.
+- **Import** merges by taking the higher `highWaterMark` and the union of event
+  logs, so restoring an old backup never rolls them backwards.
+- If the save is missing but a previous install is detected, the parent gets a
+  one-line prompt to restore.
+
+### Checking their progress from your own phone
+
+Open `#/viewer` in the same app on any device and pick one of their exported
+backup files. It renders the full dashboard read-only, without saving anything
+and without you picking up their iPad.
+
+Real sync (Supabase/Firebase) is deliberately not built. Add it only if the
+export routine turns out to be a nuisance in practice.
