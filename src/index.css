@@ -62,3 +62,20 @@
   to { transform: translateY(-28px); opacity: 0; }
 }
 .animate-float { animation: floatUp 900ms ease-out forwards; }
+
+/* Answer-field caret. Blinks so it reads as "type here", but it is only a
+   cursor — nothing in this app counts down or hurries him. */
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 2rem;
+  background-color: #38bdf8;
+  animation: blink 1.1s step-end infinite;
+}
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .caret { animation: none; }
+}

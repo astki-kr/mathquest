@@ -180,3 +180,85 @@ describe('failure handling', () => {
     expect(screen.getByText('Give me a clue')).toBeTruthy()
   })
 })
+
+describe('the answer field', () => {
+  /** Get to a question that is typed rather than tapped. */
+  function startTypedQuestion() {
+    render(<App />)
+    act(() => useStore.getState().startSession('topic', 8, 'arith_mul'))
+    if (useStore.getState().phase === 'glossary') fireEvent.click(screen.getByText('Got it'))
+    return useStore.getState().served!.question
+  }
+
+  it('shows a placeholder before anything is typed', () => {
+    startTypedQuestion()
+    expect(screen.getByLabelText('Your answer').textContent).toContain('Your answer')
+  })
+
+  it('shows each digit as it is entered', () => {
+    startTypedQuestion()
+    fireEvent.click(screen.getByRole('button', { name: '4' }))
+    expect(screen.getByLabelText('Your answer').textContent).toContain('4')
+    fireEvent.click(screen.getByRole('button', { name: '2' }))
+    expect(screen.getByLabelText('Your answer').textContent).toContain('42')
+  })
+
+  it('removes a digit on backspace', () => {
+    startTypedQuestion()
+    fireEvent.click(screen.getByRole('button', { name: '4' }))
+    fireEvent.click(screen.getByRole('button', { name: '2' }))
+    fireEvent.click(screen.getByRole('button', { name: '⌫' }))
+    expect(screen.getByLabelText('Your answer').textContent).toContain('4')
+    expect(screen.getByLabelText('Your answer').textContent).not.toContain('42')
+  })
+
+  it('clears the field for the next question', () => {
+    const q = startTypedQuestion()
+    act(() => useStore.getState().answer(String(q.answer)))
+    fireEvent.click(screen.getByRole('button', { name: /^Next$/ }))
+    expect(screen.getByLabelText('Your answer').textContent).toContain('Your answer')
+  })
+
+  it('accepts a physical keyboard, and Enter submits exactly once', () => {
+    const q = startTypedQuestion()
+    const answer = String(q.answer)
+    for (const ch of answer) fireEvent.keyDown(window, { key: ch })
+    expect(screen.getByLabelText('Your answer').textContent).toContain(answer)
+
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(useStore.getState().phase).toBe('correct')
+    // One question consumed, not two.
+    expect(useStore.getState().save.events).toHaveLength(1)
+  })
+
+  it('is not shown for multiple-choice questions', () => {
+    render(<App />)
+    act(() => useStore.getState().startSession('topic', 8, 'deduction'))
+    if (useStore.getState().phase === 'glossary') fireEvent.click(screen.getByText('Got it'))
+    if (useStore.getState().served!.question.answerType === 'choice') {
+      expect(screen.queryByLabelText('Your answer')).toBeNull()
+    }
+  })
+})
+
+describe('scaffold boxes', () => {
+  it('do not leak keystrokes into the main answer field', () => {
+    render(<App />)
+    // Word problems level 3 always shows the scaffold.
+    act(() => {
+      useStore.setState((s) => {
+        s.save.skills.word_problems.level = 3
+        s.save.skills.word_problems.highWaterMark = 3
+        return { save: { ...s.save } }
+      })
+      useStore.getState().startSession('topic', 8, 'word_problems')
+    })
+    if (useStore.getState().phase === 'glossary') fireEvent.click(screen.getByText('Got it'))
+
+    const step = screen.queryByLabelText('Step 1')
+    if (!step) return // this rung is multiple choice; nothing to leak into
+    fireEvent.keyDown(step, { key: '7' })
+    const field = screen.queryByLabelText('Your answer')
+    if (field) expect(field.textContent).toContain('Your answer')
+  })
+})

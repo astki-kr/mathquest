@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AnswerField } from '../components/AnswerField'
 import { ChoiceGrid } from '../components/ChoiceGrid'
 import { GlossaryCard } from '../components/GlossaryCard'
 import { Keypad } from '../components/Keypad'
@@ -13,6 +14,9 @@ export function QuestionScreen() {
   } = useStore()
 
   const [value, setValue] = useState('')
+  const submitRef = useRef<(v: string) => void>(() => {})
+  const valueRef = useRef('')
+  valueRef.current = value
   const [tried, setTried] = useState<string[]>([])
   const [scaffoldVisible, setScaffoldVisible] = useState(false)
 
@@ -38,6 +42,34 @@ export function QuestionScreen() {
     return () => clearTimeout(t)
   }, [q?.id, scaffoldMode])
 
+  useEffect(() => {
+    if (!q || q.answerType === 'choice') return
+    if (phase !== 'asking' && phase !== 'hint') return
+    const allowed = q.answerType === 'text' ? /^[0-9./r -]$/i : /^[0-9.-]$/
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      // The word-problem scaffold has its own boxes. Typing into one of those
+      // must not also land in the main answer field.
+      const el = e.target as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return
+      if (e.key === 'Backspace') {
+        e.preventDefault()
+        setValue((v) => v.slice(0, -1))
+      } else if (e.key === 'Enter') {
+        e.preventDefault()
+        // Read through a ref rather than a state updater: React may call an
+        // updater twice, and submitting twice would burn an attempt.
+        if (valueRef.current.trim()) submitRef.current(valueRef.current)
+      } else if (e.key.length === 1 && allowed.test(e.key)) {
+        e.preventDefault()
+        setValue((v) => v + e.key)
+      }
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [q?.id, q?.answerType, phase])
+
   if (!served || !q) return null
 
   if (phase === 'glossary') {
@@ -55,6 +87,7 @@ export function QuestionScreen() {
     answer(v)
     setValue('')
   }
+  submitRef.current = submit
 
   return (
     <div className="max-w-2xl mx-auto px-5 py-5 flex flex-col min-h-screen">
@@ -110,6 +143,13 @@ export function QuestionScreen() {
             <div className="text-xs uppercase tracking-wide text-accent2 mb-1">Clue</div>
             <p className="text-slate-200">{q.hint}</p>
           </div>
+        )}
+
+        {q.answerType !== 'choice' && answering && (
+          <AnswerField
+            value={value}
+            placeholder={lang === 'de' ? 'Deine Antwort' : 'Your answer'}
+          />
         )}
 
         {phase === 'correct' && <CorrectPanel xp={lastXp} levelUp={levelUp} explanation={q.explanation} />}
