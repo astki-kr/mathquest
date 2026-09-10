@@ -12,7 +12,8 @@ import { hadPreviousInstall, markInstalled, requestPersistence } from './lib/bac
 
 export default function App() {
   const screen = useStore((s) => s.screen)
-  const save = useStore((s) => s.save)
+  const loadStatus = useStore((s) => s.loadStatus)
+  const hydrate = useStore((s) => s.hydrate)
   const [isViewer, setIsViewer] = useState(location.hash.startsWith('#/viewer'))
   const [offerRestore, setOfferRestore] = useState(false)
 
@@ -26,8 +27,13 @@ export default function App() {
     // Durable storage, asked for silently on first launch.
     void requestPersistence()
     void (async () => {
+      // Consult the IndexedDB mirror before deciding anything is missing —
+      // it usually outlives localStorage on iPadOS.
+      await hydrate()
+      const s = useStore.getState()
       const previous = await hadPreviousInstall()
-      if (previous && save.totals.questions === 0 && save.xp === 0) setOfferRestore(true)
+      const stillEmpty = s.save.totals.questions === 0 && s.save.xp === 0
+      if (previous && stillEmpty) setOfferRestore(true)
       void markInstalled()
     })()
     // Only on mount: this is first-launch bookkeeping.
@@ -38,6 +44,11 @@ export default function App() {
 
   return (
     <>
+      {loadStatus === 'recovered' && (
+        <div className="bg-card border-b border-edge px-5 py-3 text-sm text-muted">
+          Picked up where you left off from the backup copy.
+        </div>
+      )}
       {offerRestore && (
         <div className="bg-card border-b border-edge px-5 py-3 text-sm flex items-center justify-between gap-3">
           <span className="text-muted">

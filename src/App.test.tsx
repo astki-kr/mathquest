@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import App from './App'
 import { useStore } from './store/useStore'
-import { emptySave } from './store/save'
+import { emptySave, load } from './store/save'
 import { answersMatch } from './lib/util'
 
 /**
@@ -260,5 +260,52 @@ describe('scaffold boxes', () => {
     fireEvent.keyDown(step, { key: '7' })
     const field = screen.queryByLabelText('Your answer')
     if (field) expect(field.textContent).toContain('Your answer')
+  })
+})
+
+describe('progress survives a bad read', () => {
+  it('does not overwrite real history when the save cannot be read at boot', async () => {
+    // A real history, as it would sit on the iPad.
+    const real = emptySave()
+    real.totals.questions = 480
+    real.xp = 4800
+    real.skills.arith_mul.level = 7
+    real.skills.arith_mul.highWaterMark = 7
+    localStorage.setItem('mathquest.v1', JSON.stringify(real))
+
+    // Boot hits a transient read failure — the thing that used to reset him.
+    const getItem = Storage.prototype.getItem
+    const spy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('SecurityError')
+    })
+    const result = load()
+    expect(result.status).toBe('failed')
+    spy.mockRestore()
+    void getItem
+
+    // The app carries on with the empty save it was handed, and an answer is
+    // committed — the exact sequence that used to erase everything.
+    useStore.setState({ save: result.save, loadStatus: result.status, hydrated: true })
+    render(<App />)
+    act(() => useStore.getState().startSession('topic', 8, 'arith_mul'))
+    if (useStore.getState().phase === 'glossary') fireEvent.click(screen.getByText('Got it'))
+    act(() => useStore.getState().answer(String(useStore.getState().served!.question.answer)))
+
+    // Storage still holds the real history: the guard refused the write.
+    const stored = JSON.parse(localStorage.getItem('mathquest.v1')!)
+    expect(stored.totals.questions).toBe(480)
+    expect(stored.xp).toBe(4800)
+    expect(stored.skills.arith_mul.highWaterMark).toBe(7)
+  })
+
+  it('recovers the real history on the next launch', async () => {
+    const real = emptySave()
+    real.totals.questions = 480
+    real.xp = 4800
+    localStorage.setItem('mathquest.v1', JSON.stringify(real))
+
+    const r = load()
+    expect(r.status).toBe('loaded')
+    expect(r.save.totals.questions).toBe(480)
   })
 })

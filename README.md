@@ -197,7 +197,28 @@ Storage is `localStorage` under a single key, written after every answer. Safari
 can clear script-writable storage for sites unused for seven days, which is the
 main practical reason to install to the Home Screen rather than bookmark it.
 
-Treat local storage as something that can vanish:
+The save is kept in **three places**, because any one of them can be taken away:
+
+| | |
+|---|---|
+| `localStorage` | the fast synchronous copy the next launch reads |
+| A rolling backup slot | rescues a corrupt primary; rewritten at session boundaries |
+| **IndexedDB mirror** | written after every answer, and what survives when Safari clears localStorage |
+
+On startup the app reads localStorage, then consults the mirror. If
+localStorage was cleared, the mirror is adopted wholesale. If both exist they
+are merged, and because the merge takes the higher of every counter, startup can
+only ever move progress forwards.
+
+**A write that would lose lifetime progress is refused.** This is the important
+one. `load()` reports *why* it returned an empty save — a genuine first run, a
+recovered backup, or a failed read — and a failed read can no longer be mistaken
+for a first run. Previously it could: a single transient storage error returned
+an empty save, and the next answer wrote it straight over the real history, so a
+momentary glitch became permanent loss. Now the empty save never reaches
+storage.
+
+Treat local storage as something that can vanish anyway:
 
 - The app asks for durable storage on first launch, silently.
 - **Export** in the parent view produces `mathquest-backup-YYYY-MM-DD.json`. On
@@ -206,6 +227,12 @@ Treat local storage as something that can vanish:
   logs, so restoring an old backup never rolls them backwards.
 - If the save is missing but a previous install is detected, the parent gets a
   one-line prompt to restore.
+- The parent view shows storage health: whether the app is installed to the
+  Home Screen, whether the browser marked storage durable, and whether the
+  second copy exists.
+
+Exporting is still the only thing that survives a wiped device, so it stays the
+recommendation — the layers above buy time, they do not replace a file you hold.
 
 ### Checking their progress from your own phone
 

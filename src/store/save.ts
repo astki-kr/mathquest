@@ -4,6 +4,8 @@ import { initialSkillState } from '../engine/adaptive'
 import { isoDate } from '../lib/util'
 
 export const STORAGE_KEY = 'mathquest.v1'
+/** Rolling previous-good copy, so a corrupt primary is not the end of it. */
+export const BACKUP_KEY = 'mathquest.v1.bak'
 export const MAX_EVENTS = 5000
 
 export function emptySave(now = Date.now()): SaveState {
@@ -56,23 +58,128 @@ export function migrate(raw: unknown): SaveState {
   }
 }
 
-export function load(): SaveState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return emptySave()
-    return migrate(JSON.parse(raw))
-  } catch {
-    return emptySave()
+/**
+ * Lifetime progress, used to decide whether one save is behind another.
+ *
+ * `totals` are monotonic by design — they are kept apart from the event log
+ * precisely so that trimming the log never loses them — which makes them a
+ * safe basis for "is this save a regression?".
+ */
+export interface Progress {
+  questions: number
+  xp: number
+  mastery: number
+}
+
+export function progressOf(save: SaveState): Progress {
+  return {
+    questions: save.totals.questions,
+    xp: save.xp,
+    mastery: SKILL_IDS.reduce((sum, id) => sum + (save.skills[id]?.highWaterMark ?? 1), 0),
   }
 }
 
-/** Written after every answer — an app closed mid-session loses nothing. */
-export function persist(save: SaveState) {
+/** True when `next` would lose lifetime progress that `prev` already had. */
+export function isRegression(prev: Progress, next: Progress): boolean {
+  return next.questions < prev.questions || next.xp < prev.xp || next.mastery < prev.mastery
+}
+
+export type LoadStatus =
+  | 'loaded' // a real save was read
+  | 'new' // nothing stored yet; a genuine first run
+  | 'recovered' // the primary was unusable, the backup slot supplied it
+  | 'failed' // storage could not be read at all
+
+export interface LoadResult {
+  save: SaveState
+  status: LoadStatus
+}
+
+function readSlot(key: string): SaveState | null {
+  const raw = localStorage.getItem(key)
+  if (!raw) return null
+  return migrate(JSON.parse(raw))
+}
+
+/**
+ * Read the save, and say how it went.
+ *
+ * The status matters as much as the state. A failed read used to be
+ * indistinguishable from a first run, so the app would carry on with an empty
+ * save and the next answer would write it straight over the real one — one
+ * transient read error turning into permanent loss. Callers must not persist
+ * over a 'failed' load.
+ */
+export function load(): LoadResult {
+  let primaryError = false
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(save))
+    const primary = readSlot(STORAGE_KEY)
+    if (primary) return { save: primary, status: 'loaded' }
   } catch {
-    // Storage full or blocked. Nothing useful to show them; the parent view
-    // surfaces backup/export instead.
+    primaryError = true
+  }
+
+  // Primary missing or corrupt — try the rolling backup before concluding
+  // anything, because concluding "new" is destructive.
+  try {
+    const backup = readSlot(BACKUP_KEY)
+    if (backup) return { save: backup, status: 'recovered' }
+  } catch {
+    primaryError = true
+  }
+
+  if (primaryError) return { save: emptySave(), status: 'failed' }
+
+  // Storage is readable and genuinely holds nothing.
+  try {
+    localStorage.setItem(STORAGE_KEY + '.probe', '1')
+    localStorage.removeItem(STORAGE_KEY + '.probe')
+    return { save: emptySave(), status: 'new' }
+  } catch {
+    return { save: emptySave(), status: 'failed' }
+  }
+}
+
+export interface PersistResult {
+  ok: boolean
+  /** Refused because the write would have lost progress. */
+  refused: boolean
+}
+
+/**
+ * Written after every answer — an app closed mid-session loses nothing.
+ *
+ * Refuses any write that would reduce lifetime progress. That single guard is
+ * what stops a bad read from cascading into data loss: the empty save simply
+ * never reaches storage. `force` is for the two cases where a smaller save is
+ * the intent — an explicit reset, and adopting a recovered mirror.
+ */
+export function persist(save: SaveState, opts: { force?: boolean } = {}): PersistResult {
+  try {
+    if (!opts.force) {
+      const raw = localStorage.getItem(STORAGE_KEY)
+      if (raw) {
+        const stored = migrate(JSON.parse(raw))
+        if (isRegression(progressOf(stored), progressOf(save))) {
+          return { ok: false, refused: true }
+        }
+      }
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(save))
+    return { ok: true, refused: false }
+  } catch {
+    // Storage full or blocked. The IndexedDB mirror is the fallback, and the
+    // parent view surfaces export.
+    return { ok: false, refused: false }
+  }
+}
+
+/** Snapshot the current primary into the backup slot, at session boundaries. */
+export function rotateBackup(save: SaveState): void {
+  try {
+    localStorage.setItem(BACKUP_KEY, JSON.stringify(save))
+  } catch {
+    /* best effort */
   }
 }
 

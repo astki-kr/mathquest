@@ -1,7 +1,17 @@
 import { create } from 'zustand'
 import type { Mode, SaveState } from '../types'
 import { SessionEngine, type ServedQuestion, type SessionSummary } from '../engine/session'
-import { completeDaily, emptySave, load, persist } from './save'
+import {
+  type LoadStatus,
+  completeDaily,
+  emptySave,
+  load,
+  mergeSaves,
+  persist,
+  progressOf,
+  rotateBackup,
+} from './save'
+import { readMirror, writeMirror } from './durable'
 import { checkMilestones, type Milestone } from '../lib/milestones'
 import { answersMatch, isoDate } from '../lib/util'
 
@@ -39,6 +49,13 @@ interface AppState {
   /** The miss was on a German question: it is a vocabulary issue, not a maths one. */
   reserved: boolean
 
+  /** How the save was read at boot. Drives the recovery banner. */
+  loadStatus: LoadStatus
+  /** True once the IndexedDB mirror has been consulted. */
+  hydrated: boolean
+  /** Set when storage refuses writes, so the parent view can say so. */
+  storageBroken: boolean
+
   go: (screen: Screen) => void
   startSession: (mode: Mode, length: number, topicSkillId?: string) => void
   acknowledgeGlossary: () => void
@@ -48,14 +65,32 @@ interface AppState {
   endEarly: () => void
   importSave: (save: SaveState) => void
   reload: () => void
+  hydrate: () => Promise<void>
 }
 
+/**
+ * Write after every answer. localStorage is the synchronous path the next
+ * launch reads; the IndexedDB mirror is what survives when localStorage does
+ * not. A refused write means the guard caught a regression — that is the
+ * system working, but it also means storage now disagrees with memory, so it
+ * is surfaced rather than swallowed.
+ */
 function commit(save: SaveState) {
-  persist(save)
+  const result = persist(save)
+  if (result.ok) {
+    // Fire and forget: a slow disk must never stall the next question.
+    void writeMirror(save)
+  }
+  if (!result.ok && !result.refused) {
+    useStore.setState({ storageBroken: true })
+  }
+  return result
 }
+
+const boot = load()
 
 export const useStore = create<AppState>((set, get) => ({
-  save: load(),
+  save: boot.save,
   screen: 'home',
   engine: null,
   served: null,
@@ -70,6 +105,9 @@ export const useStore = create<AppState>((set, get) => ({
   freshMilestones: [],
   streakCounted: false,
   reserved: false,
+  loadStatus: boot.status,
+  hydrated: false,
+  storageBroken: false,
 
   go: (screen) => set({ screen }),
 
@@ -161,6 +199,8 @@ export const useStore = create<AppState>((set, get) => ({
     if (!served) {
       const summary = engine.finish()
       const save = get().save
+      // A session boundary is a good recovery point for the backup slot.
+      rotateBackup(save)
       let streakCounted = false
       if (engine.config.mode === 'daily') {
         streakCounted = completeDaily(save, isoDate()).counted
@@ -200,11 +240,64 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   importSave: (save) => {
-    commit(save)
-    set({ save })
+    // An import is deliberate, and mergeSaves already takes the maxima, so it
+    // bypasses the regression guard.
+    persist(save, { force: true })
+    void writeMirror(save)
+    rotateBackup(save)
+    set({ save, loadStatus: 'loaded', storageBroken: false })
   },
 
-  reload: () => set({ save: load() }),
+  reload: () => {
+    const r = load()
+    set({ save: r.save, loadStatus: r.status })
+  },
+
+  /**
+   * Consult the IndexedDB mirror once at startup.
+   *
+   * Two jobs. If localStorage was cleared or unreadable, the mirror is the
+   * only copy left and is adopted wholesale. If both exist, they are merged —
+   * mergeSaves takes the higher of every counter, so this can only ever move
+   * progress forwards.
+   */
+  hydrate: async () => {
+    if (get().hydrated) return
+    const mirror = await readMirror()
+    const current = get().save
+    const status = get().loadStatus
+
+    if (!mirror) {
+      // Nothing to recover from. Seed the mirror from what we have, so the
+      // next eviction has something to fall back to.
+      if (status === 'loaded' || status === 'recovered') void writeMirror(current)
+      set({ hydrated: true })
+      return
+    }
+
+    const lostLocal = status === 'new' || status === 'failed'
+    const mirrorProgress = progressOf(mirror)
+    const localProgress = progressOf(current)
+    const mirrorIsBetter =
+      mirrorProgress.questions > localProgress.questions ||
+      mirrorProgress.xp > localProgress.xp ||
+      mirrorProgress.mastery > localProgress.mastery
+
+    if (!lostLocal && !mirrorIsBetter) {
+      set({ hydrated: true })
+      return
+    }
+
+    const restored = lostLocal ? mirror : mergeSaves(current, mirror)
+    persist(restored, { force: true })
+    rotateBackup(restored)
+    set({
+      save: restored,
+      hydrated: true,
+      loadStatus: lostLocal ? 'recovered' : 'loaded',
+      storageBroken: false,
+    })
+  },
 }))
 
 export function freshSave(): SaveState {

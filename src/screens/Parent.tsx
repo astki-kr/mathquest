@@ -1,9 +1,17 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { SaveState } from '../types'
 import { BarRows, LevelDistribution, LineChart, Sparkline, VIZ } from '../components/Charts'
 import { Heatmap } from '../components/Heatmap'
 import { MILESTONES } from '../lib/milestones'
-import { importInto, isBackupDue, readBackupFile, recordBackup, shareOrDownload } from '../lib/backup'
+import {
+  type StorageHealth,
+  importInto,
+  isBackupDue,
+  readBackupFile,
+  recordBackup,
+  shareOrDownload,
+  storageHealth,
+} from '../lib/backup'
 import {
   formatDuration,
   levelDistribution,
@@ -248,12 +256,52 @@ function BackupPanel({ save }: { save: SaveState }) {
   // Once a day, offer a snapshot. Nothing is shown to them — this panel is only
   // reachable from the parent view.
   const due = isBackupDue(save)
+  const [health, setHealth] = useState<StorageHealth | null>(null)
+  const storageBroken = useStore((s) => s.storageBroken)
+
+  useEffect(() => {
+    void storageHealth().then(setHealth)
+  }, [])
 
   return (
     <Panel
       title="Backup"
       hint="Local storage can be cleared by the browser. Export weekly; import merges and never rolls them backwards."
     >
+      {health && (
+        <div className="mb-4 space-y-1 text-sm">
+          <Health
+            ok={health.standalone}
+            okText="Installed to the Home Screen"
+            badText="Running in a Safari tab — add it to the Home Screen"
+            why="Safari clears storage for tabs unused for seven days. Home Screen apps are treated far more durably."
+          />
+          <Health
+            ok={health.persisted}
+            okText="Storage marked durable by the browser"
+            badText="Storage not marked durable"
+            why="The app asks on every launch. Safari often grants it only after the app has been used a few times."
+          />
+          <Health
+            ok={health.mirrored}
+            okText="Second copy kept in IndexedDB"
+            badText="No second copy yet — answer a question to create one"
+            why="If localStorage is cleared, this is what the app restores from on the next launch."
+          />
+          {health.usedMb !== null && health.quotaMb !== null && (
+            <p className="text-xs text-slate-500 pt-1">
+              Using {health.usedMb} MB of about {health.quotaMb} MB available.
+            </p>
+          )}
+        </div>
+      )}
+
+      {storageBroken && (
+        <p className="text-sm text-soft mb-3">
+          The browser is refusing to save right now. Export a backup before closing the app.
+        </p>
+      )}
+
       <div className="flex flex-wrap gap-3">
         <button
           className="btn px-4 py-3 bg-card border border-edge"
@@ -304,6 +352,31 @@ function BackupPanel({ save }: { save: SaveState }) {
       </p>
       {note && <p className="text-sm text-accent mt-2">{note}</p>}
     </Panel>
+  )
+}
+
+function Health({
+  ok,
+  okText,
+  badText,
+  why,
+}: {
+  ok: boolean
+  okText: string
+  badText: string
+  why: string
+}) {
+  return (
+    <div className="flex items-start gap-2">
+      {/* Never a red cross: this panel is reachable by a child too. */}
+      <span className={ok ? 'text-accent' : 'text-soft'} aria-hidden="true">
+        {ok ? '✓' : '!'}
+      </span>
+      <div>
+        <div className={ok ? '' : 'text-soft'}>{ok ? okText : badText}</div>
+        {!ok && <div className="text-xs text-muted">{why}</div>}
+      </div>
+    </div>
   )
 }
 

@@ -1,5 +1,6 @@
 import type { SaveState } from '../types'
 import { mergeSaves, migrate } from '../store/save'
+import { readMirror } from '../store/durable'
 import { DAY, isoDate } from './util'
 
 const INSTALL_FLAG_DB = 'mathquest-install'
@@ -115,4 +116,43 @@ export async function readBackupFile(file: File): Promise<SaveState> {
 /** Import merges, so restoring an old backup never rolls them backwards. */
 export function importInto(current: SaveState, incoming: SaveState): SaveState {
   return mergeSaves(current, incoming)
+}
+
+export interface StorageHealth {
+  /** The browser promised not to evict this origin under pressure. */
+  persisted: boolean
+  /** A second copy exists in IndexedDB. */
+  mirrored: boolean
+  /** Running as a Home Screen app rather than a Safari tab. */
+  standalone: boolean
+  quotaMb: number | null
+  usedMb: number | null
+}
+
+export async function storageHealth(): Promise<StorageHealth> {
+  let persisted = false
+  let quotaMb: number | null = null
+  let usedMb: number | null = null
+  try {
+    persisted = (await navigator.storage?.persisted?.()) ?? false
+    const est = await navigator.storage?.estimate?.()
+    if (est?.quota) quotaMb = Math.round(est.quota / 1_048_576)
+    if (est?.usage) usedMb = Math.round((est.usage / 1_048_576) * 10) / 10
+  } catch {
+    /* not supported */
+  }
+
+  let mirrored = false
+  try {
+    mirrored = (await readMirror()) !== null
+  } catch {
+    /* ignore */
+  }
+
+  // iOS reports Home Screen launches through a non-standard flag.
+  const standalone =
+    (navigator as { standalone?: boolean }).standalone === true ||
+    (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches)
+
+  return { persisted, mirrored, standalone, quotaMb, usedMb }
 }

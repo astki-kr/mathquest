@@ -42,6 +42,10 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
-    environmentMatchGlobs: [['src/**/*.test.tsx', 'jsdom']],
+    environmentMatchGlobs: [
+      ['src/**/*.test.tsx', 'jsdom'],
+      ['src/store/**/*.test.ts', 'jsdom'],
+    ],
+    setupFiles: ['src/test-setup.ts'],
   },
 })
