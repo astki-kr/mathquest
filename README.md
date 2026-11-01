@@ -242,3 +242,9 @@ and without you picking up their iPad.
 
 Real sync (Supabase/Firebase) is deliberately not built. Add it only if the
 export routine turns out to be a nuisance in practice.
+
+## KenKen
+
+A separate KenKen puzzle app lives in `public/kenken/` and is served at
+https://astki-kr.github.io/mathquest/kenken/ — daily challenge plus practice grids (3×3 to 9×9).
+Open it in Safari on iPhone/iPad → Share → Add to Home Screen.

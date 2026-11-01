@@ -32,6 +32,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,woff2}'],
+        // KenKen (public/kenken) is a separate app with its own service worker.
+        globIgnores: ['kenken/**'],
+        navigateFallbackDenylist: [/\/kenken(\/|$)/],
         cleanupOutdatedCaches: true,
         // The app makes no network calls, so the precache is the whole app.
         navigateFallback: base + 'index.html',
