@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<title>KenKen</title>
+<meta name="description" content="Daily KenKen challenge and practice grids from 3×3 to 9×9.">
+<meta name="theme-color" content="#e9f0ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1b1f" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="KenKen">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Azeret+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: two screens (home, game). Game is board-first; keypad below on phones, beside the board on wide screens. */
+:root{
+  --bg:#e9f0ee; --surface:#fbfdfc; --ink:#12313a; --muted:#56717a; --line:#b9cbc8;
+  --accent:#d9920a; --sel:#ffdf99; --peer:#e3eeeb; --err:#bf2d4a; --good:#1c7a55; --goodbg:#d6efe3;
+  --display:"Bricolage Grotesque",ui-sans-serif,system-ui,-apple-system,sans-serif;
+  --mono:"Azeret Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){ :root{
+  --bg:#0e1b1f; --surface:#15272d; --ink:#e3eeec; --muted:#8fa9ae; --line:#34505a;
+  --accent:#f0b541; --sel:#6a4e0f; --peer:#1c343b; --err:#ff7d93; --good:#5fd3a2; --goodbg:#163a30; color-scheme:dark } }
+
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--display);font-size:16px;line-height:1.45;
+  padding:calc(env(safe-area-inset-top,0px) + 14px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 28px) max(16px,env(safe-area-inset-left,0px));
+  touch-action:manipulation;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.screen{max-width:1000px;margin-inline:auto}
+h1{font-size:clamp(34px,8vw,48px);font-weight:800;letter-spacing:-.035em;margin:0;line-height:1}
+h1 span,.accent{color:var(--accent)}
+h2{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:0}
+.chip,.act,.key{border:1.5px solid var(--line);background:var(--surface);border-radius:10px;min-height:44px;min-width:44px;padding:0 14px;font-weight:600}
+.chip{font-family:var(--mono);font-size:14px}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.act.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.act[aria-pressed="true"]{background:var(--sel);border-color:var(--accent)}
+@media (hover:hover){.chip:hover,.act:hover,.key:hover{border-color:var(--ink)}}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+
+/* ---- home ---- */
+#home{display:grid;gap:22px;max-width:620px}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.streak{font-family:var(--mono);font-size:13px;color:var(--muted);text-align:right;line-height:1.3}
+.streak b{display:block;font-size:26px;color:var(--ink);font-weight:600}
+.card{background:var(--surface);border:1.5px solid var(--line);border-radius:16px;padding:18px;display:grid;gap:14px}
+.card.daily{border-color:var(--ink);border-width:2px}
+.dailyhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.dailyhead h3{margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em}
+.dailyhead span{font-family:var(--mono);font-size:13px;color:var(--muted)}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.day{display:grid;justify-items:center;gap:4px;font-size:11px;color:var(--muted);font-family:var(--mono)}
+.dot{width:100%;max-width:40px;aspect-ratio:1;border-radius:8px;border:1.5px solid var(--line);display:grid;place-items:center;font-size:12px;color:var(--muted)}
+.dot.done{background:var(--goodbg);border-color:var(--good);color:var(--good);font-weight:600}
+.dot.today{border-color:var(--accent);border-width:2px}
+.dailyinfo{font-size:14px;color:var(--muted);margin:0}
+.big{min-height:52px;font-size:17px;border-radius:12px;width:100%}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:10px;font-family:var(--mono);font-size:12px;color:var(--muted)}
+.stats b{display:block;font-size:18px;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+
+/* ---- game ---- */
+#game{display:grid;gap:14px}
+.gbar{display:flex;align-items:center;gap:10px}
+.gbar .back{min-width:auto;padding:0 12px}
+.gtitle{flex:1;min-width:0;font-weight:800;font-size:19px;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gtitle small{display:block;font-family:var(--mono);font-weight:400;font-size:12px;color:var(--muted);letter-spacing:0}
+#timer{font-family:var(--mono);font-weight:600;font-size:18px;font-variant-numeric:tabular-nums}
+.glayout{display:grid;gap:14px;justify-items:center}
+.boardwrap{container-type:inline-size;width:min(100%,600px,calc(100dvh - 330px));min-width:min(100%,280px)}
+@media (min-width:820px) and (orientation:landscape){
+  .glayout{grid-template-columns:auto minmax(260px,340px);align-items:start;justify-content:center;gap:28px}
+  .boardwrap{width:min(600px,calc(100dvh - 120px),calc(100vw - 420px))}
+}
+.board{display:grid;grid-template-columns:repeat(var(--n),1fr);aspect-ratio:1;border:2.5px solid var(--ink);background:var(--surface)}
+.cell{position:relative;border:0;border-radius:0;padding:0;background:var(--surface);min-width:0;overflow:hidden;display:grid;place-items:center;font-family:var(--mono)}
+.cell.peer{background:var(--peer)}
+.cell.same .val{color:var(--accent)}
+.cell.sel{background:var(--sel)}
+.lab{position:absolute;top:5%;left:8%;font-size:max(9px,calc(100cqw / var(--n) * .2));font-weight:600;line-height:1;pointer-events:none}
+.lab.bad{color:var(--err)}
+.val{font-size:calc(100cqw / var(--n) * .46);font-weight:600;line-height:1;padding-top:14%;font-variant-numeric:tabular-nums}
+.cell.dup .val,.cell.bad .val{color:var(--err)}
+.cell.dup .val{text-decoration:underline wavy;text-underline-offset:.12em;text-decoration-thickness:1.5px}
+.nts{position:absolute;left:6%;right:4%;bottom:5%;font-size:max(8px,calc(100cqw / var(--n) * .15));line-height:1.1;color:var(--muted);letter-spacing:.08em;word-break:break-all;pointer-events:none}
+.board.done .cell{background:var(--surface)}
+.board.done .val{color:var(--good)}
+.panel{display:grid;gap:12px;width:100%;max-width:600px;align-content:start}
+.keys{display:grid;grid-template-columns:repeat(var(--kc),1fr);gap:6px}
+.key{font-family:var(--mono);font-size:22px;min-height:52px;padding:0}
+.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.tools .act{padding:0 4px;font-size:14px}
+#status{font-size:14px;color:var(--muted);margin:0;min-height:1.4em}
+.win{background:var(--goodbg);border:1.5px solid var(--good);border-radius:14px;padding:14px 16px;display:grid;gap:10px}
+.win p{margin:0;color:var(--ink)}
+.win strong{color:var(--good);font-size:18px}
+label.tog{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:14px}
+details{color:var(--muted);font-size:14px}
+details p{margin:.5em 0 0;max-width:46ch}
+summary{cursor:pointer;color:var(--ink);font-weight:600}
+@media (prefers-reduced-motion:no-preference){.cell{transition:background-color .12s}}
+</style>
+</head>
+<body>
+
+<main class="screen" id="home">
+  <div class="top">
+    <h1>Ken<span>Ken</span></h1>
+    <div class="streak"><b id="streakN">0</b>day streak</div>
+  </div>
+
+  <section class="card daily" aria-labelledby="dTitle">
+    <div class="dailyhead"><h3 id="dTitle">Daily challenge</h3><span id="dDate"></span></div>
+    <div class="week" id="week"></div>
+    <p class="dailyinfo" id="dInfo"></p>
+    <button class="act primary big" id="dailyBtn" type="button">Play today’s puzzle</button>
+  </section>
+
+  <section class="card" aria-labelledby="pTitle">
+    <h3 id="pTitle" style="margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em">Practice</h3>
+    <h2>Grid size</h2>
+    <div class="row" id="sizes"></div>
+    <h2>Operations</h2>
+    <div class="row" id="ops"></div>
+    <div class="row">
+      <button class="act primary big" id="practiceBtn" type="button" style="flex:1">New practice grid</button>
+      <button class="act big" id="resumeBtn" type="button" style="flex:1" hidden>Continue</button>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="sTitle">
+    <h2 id="sTitle">Best practice times</h2>
+    <div class="stats" id="bests"></div>
+  </section>
+
+  <details>
+    <summary>How to play</summary>
+    <p>Fill each row and column with the numbers 1 up to the grid size, using each number once.</p>
+    <p>Cells inside a thick outline form a cage. Its numbers must reach the target with the operation shown, in any order. A number can repeat inside a cage if the copies are in different rows and columns.</p>
+    <p>Turn on Notes to pencil in candidates. Mistakes are marked in red unless you switch that off.</p>
+  </details>
+</main>
+
+<main class="screen" id="game" hidden>
+  <div class="gbar">
+    <button class="act back" id="backBtn" type="button" aria-label="Back to menu">‹ Menu</button>
+    <div class="gtitle" id="gTitle"></div>
+    <span id="timer">0:00</span>
+  </div>
+  <div class="glayout">
+    <div class="boardwrap"><div class="board" id="board" role="grid" aria-label="KenKen board"></div></div>
+    <div class="panel">
+      <div class="win" id="winBox" hidden>
+        <p><strong id="winHead">Solved!</strong></p>
+        <p id="winText"></p>
+        <div class="row"><button class="act primary" id="winNext" type="button">New practice grid</button><button class="act" id="winMenu" type="button">Menu</button></div>
+      </div>
+      <p id="status" aria-live="polite"></p>
+      <div class="keys" id="keys"></div>
+      <div class="tools">
+        <button class="act" id="notesBtn" type="button" aria-pressed="false">Notes</button>
+        <button class="act" id="eraseBtn" type="button">Erase</button>
+        <button class="act" id="undoBtn" type="button">Undo</button>
+        <button class="act" id="hintBtn" type="button">Hint</button>
+      </div>
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <label class="tog"><input type="checkbox" id="showErr" checked> Show mistakes</label>
+        <button class="act" id="clearBtn" type="button">Clear board</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+(function(){
+'use strict';
+const ALL_OPS=['+','−','×','÷'];
+const OP_NAMES={'+':'Addition','−':'Subtraction','×':'Multiplication','÷':'Division'};
+const DAILY_SIZE=[7,4,5,5,6,6,6]; // Sun..Sat
+const $=id=>document.getElementById(id);
+const range=n=>Array.from({length:n},(_,i)=>i);
+
+/* ---------- storage ---------- */
+const store={
+  get(k,d){try{const v=localStorage.getItem('kk-'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
+  set(k,v){try{localStorage.setItem('kk-'+k,JSON.stringify(v))}catch(e){}},
+  del(k){try{localStorage.removeItem('kk-'+k)}catch(e){}}
+};
+
+/* ---------- dates ---------- */
+const pad=x=>String(x).padStart(2,'0');
+const dkey=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const addDays=(d,k)=>{const x=new Date(d);x.setDate(x.getDate()+k);return x};
+const fmt=s=>(s>=3600?(s/3600|0)+':'+pad((s/60|0)%60):(s/60|0))+':'+pad(s%60);
+
+/* ---------- seeded random ---------- */
+function hashStr(s){let h=1779033703^s.length;for(let i=0;i<s.length;i++){h=Math.imul(h^s.charCodeAt(i),3432918353);h=h<<13|h>>>19}return h>>>0}
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+/* ---------- generator ---------- */
+function makeGen(rand){
+  const rnd=n=>Math.floor(rand()*n);
+  const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+  function latin(n){
+    const rp=shuffle(range(n)),cp=shuffle(range(n)),sym=shuffle(range(n)),g=[];
+    for(let r=0;r<n;r++)for(let c=0;c<n;c++)g.push(sym[(rp[r]+cp[c])%n]+1);
+    // extra mixing: swap pairs of values via random intercalate-free permutations of rows
+    return g;
+  }
+  function nbrs(i,n){const r=i/n|0,c=i%n,o=[];if(r>0)o.push(i-n);if(r<n-1)o.push(i+n);if(c>0)o.push(i-1);if(c<n-1)o.push(i+1);return o}
+  function partition(n,maxSize){
+    const id=new Array(n*n).fill(-1),groups=[];
+    for(const cell of shuffle(range(n*n))){
+      if(id[cell]!==-1)continue;
+      const x=rand();let want;
+      if(maxSize<=2)want=x<.08?1:2;else want=x<.05?1:x<.45?2:x<.82?3:4;
+      want=Math.min(want,maxSize);
+      const k=groups.length,cells=[cell];id[cell]=k;
+      while(cells.length<want){
+        const f=[];for(const c of cells)for(const m of nbrs(c,n))if(id[m]===-1)f.push(m);
+        if(!f.length)break;
+        const p=f[rnd(f.length)];id[p]=k;cells.push(p);
+      }
+      groups.push(cells);
+    }
+    for(let k=0;k<groups.length;k++){
+      if(groups[k].length!==1||rand()<.25)continue;
+      const c=groups[k][0];
+      const opts=nbrs(c,n).map(m=>id[m]).filter(g=>g!==k&&groups[g].length>0&&groups[g].length<maxSize);
+      if(!opts.length)continue;
+      const g=opts[rnd(opts.length)];groups[g].push(c);id[c]=g;groups[k]=[];
+    }
+    return groups.filter(g=>g.length);
+  }
+  function build(n,ops){
+    const sol=latin(n),has=o=>ops.includes(o);
+    const maxSize=!(has('+')||has('×'))?2:(n<=3?3:4);
+    const cages=[];
+    for(const cells of partition(n,maxSize)){
+      cells.sort((a,b)=>a-b);
+      const v=cells.map(c=>sol[c]);
+      if(cells.length===1){cages.push({cells,op:'',target:v[0]});continue}
+      const opts=[];
+      if(cells.length===2){
+        const a=Math.max(v[0],v[1]),b=Math.min(v[0],v[1]);
+        if(has('÷')&&a%b===0)opts.push('÷','÷');
+        if(has('−'))opts.push('−');
+      }
+      if(has('+'))opts.push('+');
+      if(has('×'))opts.push('×');
+      if(!opts.length){for(const c of cells)cages.push({cells:[c],op:'',target:sol[c]});continue}
+      const op=opts[rnd(opts.length)];let t;
+      if(op==='+')t=v.reduce((s,x)=>s+x,0);
+      else if(op==='×')t=v.reduce((s,x)=>s*x,1);
+      else if(op==='−')t=Math.abs(v[0]-v[1]);
+      else t=Math.max(v[0],v[1])/Math.min(v[0],v[1]);
+      cages.push({cells,op,target:t});
+    }
+    cages.sort((a,b)=>a.cells[0]-b.cells[0]);
+    const cageOf=new Array(n*n);
+    cages.forEach((cg,k)=>cg.cells.forEach(c=>cageOf[c]=k));
+    return {n,cages,cageOf,sol,ops:ops.slice()};
+  }
+  return {build};
+}
+function countSolutions(p,limit){
+  const n=p.n,N=n*n,g=new Int8Array(N),rows=new Int32Array(n),cols=new Int32Array(n);
+  let count=0,nodes=0;
+  function ok(cg){
+    let filled=0,sum=0,prod=1,mx=0,mn=99;
+    for(const c of cg.cells){const v=g[c];if(v){filled++;sum+=v;prod*=v;if(v>mx)mx=v;if(v<mn)mn=v}}
+    const full=filled===cg.cells.length,t=cg.target;
+    switch(cg.op){
+      case '':return sum===t;
+      case '+':return full?sum===t:sum<t;
+      case '×':return full?prod===t:t%prod===0;
+      case '−':return !full||mx-mn===t;
+      default:return !full||mx===mn*t;
+    }
+  }
+  function rec(i){
+    if(i===N){count++;return}
+    const r=i/n|0,c=i%n,cg=p.cages[p.cageOf[i]];
+    for(let v=1;v<=n;v++){
+      const bit=1<<v;
+      if(rows[r]&bit||cols[c]&bit)continue;
+      nodes++;g[i]=v;
+      if(ok(cg)){rows[r]|=bit;cols[c]|=bit;rec(i+1);rows[r]&=~bit;cols[c]&=~bit}
+      g[i]=0;
+      if(count>1||nodes>limit)return;
+    }
+  }
+  rec(0);
+  return count>1?2:nodes>limit?-1:count;
+}
+// deterministic=true: no wall-clock cutoff, so the same seed always gives the same puzzle
+function generate(n,ops,rand,deterministic){
+  const gen=makeGen(rand),t0=Date.now();let p=null;
+  const tries=deterministic?60:80;
+  for(let k=0;k<tries;k++){
+    p=gen.build(n,ops);
+    if(countSolutions(p,deterministic?60000:120000)===1){p.unique=true;return p}
+    if(!deterministic&&Date.now()-t0>800)break;
+  }
+  p.unique=false;return p;
+}
+function cageOK(cg,vals){
+  const v=cg.cells.map(c=>vals[c]);
+  if(v.some(x=>!x))return null;
+  switch(cg.op){
+    case '':return v[0]===cg.target;
+    case '+':return v.reduce((s,x)=>s+x,0)===cg.target;
+    case '×':return v.reduce((s,x)=>s*x,1)===cg.target;
+    case '−':return Math.abs(v[0]-v[1])===cg.target;
+    default:return Math.max(v[0],v[1])===Math.min(v[0],v[1])*cg.target;
+  }
+}
+function dailyPuzzle(date){
+  const n=DAILY_SIZE[date.getDay()];
+  return generate(n,ALL_OPS,mulberry(hashStr('kenken-daily-'+dkey(date))),true);
+}
+
+/* ---------- app state ---------- */
+let cfg=store.get('cfg',{n:4,ops:ALL_OPS.slice()});
+if(!(cfg.n>=3&&cfg.n<=9))cfg.n=4;
+cfg.ops=(Array.isArray(cfg.ops)?cfg.ops:[]).filter(o=>ALL_OPS.includes(o));if(!cfg.ops.length)cfg.ops=ALL_OPS.slice();
+
+let G=null; // {mode:'daily'|'practice', key, P, vals, notes, secs, hints, done}
+let sel=0,notesMode=false,undo=[],cells=[];
+
+function saveGame(){
+  if(!G)return;
+  const rec={vals:G.vals,notes:G.notes,secs:G.secs,hints:G.hints,done:G.done};
+  if(G.mode==='daily')store.set('daily-'+G.key,rec);
+  else store.set('practice',Object.assign({P:G.P},rec));
+}
+
+/* ---------- home ---------- */
+function history(){return store.get('history',{})}
+function streak(){
+  const h=history();let d=new Date();
+  if(!h[dkey(d)])d=addDays(d,-1);
+  let s=0;while(h[dkey(d)]){s++;d=addDays(d,-1)}
+  return s;
+}
+function renderHome(){
+  const today=new Date(),tk=dkey(today),h=history();
+  $('streakN').textContent=streak();
+  $('dDate').textContent=today.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'});
+  const wk=$('week');wk.innerHTML='';
+  for(let k=6;k>=0;k--){
+    const d=addDays(today,-k),key=dkey(d),el=document.createElement('div');el.className='day';
+    const dot=document.createElement('div');dot.className='dot'+(h[key]?' done':'')+(k===0?' today':'');
+    dot.textContent=h[key]?'✓':DAILY_SIZE[d.getDay()];
+    dot.title=h[key]?'Solved in '+fmt(h[key].secs):DAILY_SIZE[d.getDay()]+'×'+DAILY_SIZE[d.getDay()];
+    el.append(dot,d.toLocaleDateString(undefined,{weekday:'narrow'}));wk.appendChild(el);
+  }
+  const n=DAILY_SIZE[today.getDay()],st=store.get('daily-'+tk,null);
+  const btn=$('dailyBtn');
+  if(h[tk]){
+    $('dInfo').textContent='Solved today’s '+n+'×'+n+' in '+fmt(h[tk].secs)+(h[tk].hints?' with '+h[tk].hints+' hint'+(h[tk].hints>1?'s':''):'')+'. A new puzzle arrives at midnight.';
+    btn.textContent='See today’s solution';
+  }else if(st&&st.vals&&st.vals.some(Boolean)){
+    $('dInfo').textContent='Today: '+n+'×'+n+' with all four operations. In progress, '+fmt(st.secs||0)+' so far.';
+    btn.textContent='Continue today’s puzzle';
+  }else{
+    $('dInfo').textContent='Today: '+n+'×'+n+' with all four operations. Everyone gets the same grid. Sizes grow through the week, up to 7×7 on Sunday.';
+    btn.textContent='Play today’s puzzle';
+  }
+  // practice setup
+  const sz=$('sizes');sz.innerHTML='';
+  for(let k=3;k<=9;k++){
+    const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=k+'×'+k;
+    b.setAttribute('aria-pressed',cfg.n===k);b.onclick=()=>{cfg.n=k;store.set('cfg',cfg);renderHome()};sz.appendChild(b);
+  }
+  const op=$('ops');op.innerHTML='';
+  for(const o of ALL_OPS){
+    const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=o;
+    b.setAttribute('aria-label',OP_NAMES[o]);b.title=OP_NAMES[o];b.setAttribute('aria-pressed',cfg.ops.includes(o));
+    b.onclick=()=>{
+      if(cfg.ops.includes(o)){if(cfg.ops.length===1)return;cfg.ops=cfg.ops.filter(x=>x!==o)}
+      else cfg.ops=ALL_OPS.filter(x=>x===o||cfg.ops.includes(x));
+      store.set('cfg',cfg);renderHome();
+    };op.appendChild(b);
+  }
+  const pr=store.get('practice',null);
+  const canResume=pr&&pr.P&&!pr.done&&pr.vals&&pr.vals.some(Boolean);
+  $('resumeBtn').hidden=!canResume;
+  if(canResume)$('resumeBtn').textContent='Continue '+pr.P.n+'×'+pr.P.n;
+  const bests=store.get('bests',{}),bx=$('bests');bx.innerHTML='';
+  for(let k=3;k<=9;k++){const d=document.createElement('div');const b=document.createElement('b');b.textContent=bests[k]?fmt(bests[k]):'–';d.append(b,k+'×'+k);bx.appendChild(d)}
+}
+
+/* ---------- screens ---------- */
+function show(which){
+  $('home').hidden=which!=='home';$('game').hidden=which!=='game';
+  if(which==='home'){saveGame();renderHome()}
+  window.scrollTo(0,0);
+}
+function openDaily(){
+  const today=new Date(),key=dkey(today);
+  const P=dailyPuzzle(today),st=store.get('daily-'+key,null),N=P.n*P.n;
+  const ok=st&&Array.isArray(st.vals)&&st.vals.length===N;
+  G={mode:'daily',key,P,vals:ok?st.vals:new Array(N).fill(0),notes:ok&&st.notes?st.notes:new Array(N).fill(0),secs:ok?st.secs||0:0,hints:ok?st.hints||0:0,done:ok?!!st.done:false};
+  if(history()[key]&&!G.done){G.vals=P.sol.slice();G.done=true}
+  startGame();
+}
+function openPractice(resume){
+  const pr=store.get('practice',null);
+  if(resume&&pr&&pr.P){G={mode:'practice',P:pr.P,vals:pr.vals,notes:pr.notes,secs:pr.secs||0,hints:pr.hints||0,done:!!pr.done}}
+  else{
+    const P=generate(cfg.n,cfg.ops,Math.random,false),N=P.n*P.n;
+    G={mode:'practice',P,vals:new Array(N).fill(0),notes:new Array(N).fill(0),secs:0,hints:0,done:false};
+  }
+  saveGame();startGame();
+}
+function startGame(){
+  undo=[];sel=G.vals.findIndex(v=>!v);if(sel<0)sel=0;notesMode=false;
+  const n=G.P.n;
+  if(G.mode==='daily'){
+    $('gTitle').innerHTML='';
+    $('gTitle').append('Daily challenge');
+    const s=document.createElement('small');s.textContent=new Date().toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})+' · '+n+'×'+n;$('gTitle').appendChild(s);
+  }else{
+    $('gTitle').innerHTML='';$('gTitle').append('Practice '+n+'×'+n);
+    const s=document.createElement('small');s.textContent=G.P.ops.join(' ');$('gTitle').appendChild(s);
+  }
+  buildBoard();show('game');update();
+}
+
+function buildBoard(){
+  const P=G.P,n=P.n,bd=$('board');bd.innerHTML='';bd.style.setProperty('--n',n);cells=[];
+  for(let i=0;i<n*n;i++){
+    const r=i/n|0,c=i%n,k=P.cageOf[i],b=document.createElement('button');
+    b.type='button';b.className='cell';b.setAttribute('role','gridcell');
+    const sh=[],w='2.5px';
+    if(r>0&&P.cageOf[i-n]!==k)sh.push('inset 0 '+w+' 0 var(--ink)');
+    if(r<n-1&&P.cageOf[i+n]!==k)sh.push('inset 0 -'+w+' 0 var(--ink)');
+    if(c>0&&P.cageOf[i-1]!==k)sh.push('inset '+w+' 0 0 var(--ink)');
+    if(c<n-1&&P.cageOf[i+1]!==k)sh.push('inset -'+w+' 0 0 var(--ink)');
+    sh.push('inset 0 0 0 .5px var(--line)');
+    b.style.boxShadow=sh.join(',');
+    const cg=P.cages[k];
+    if(cg.cells[0]===i){const l=document.createElement('span');l.className='lab';l.textContent=cg.target+cg.op;b.appendChild(l);b._lab=l}
+    const v=document.createElement('span');v.className='val';b.appendChild(v);b._val=v;
+    const t=document.createElement('span');t.className='nts';b.appendChild(t);b._nts=t;
+    b.onclick=()=>{sel=i;update()};
+    bd.appendChild(b);cells.push(b);
+  }
+  const ks=$('keys');ks.innerHTML='';ks.style.setProperty('--kc',n<=6?n:Math.ceil(n/2));
+  for(let d=1;d<=n;d++){const b=document.createElement('button');b.type='button';b.className='key';b.textContent=d;b.onclick=()=>place(d,notesMode);ks.appendChild(b)}
+}
+
+function update(){
+  const P=G.P,n=P.n,N=n*n,vals=G.vals,notes=G.notes,dup=new Array(N).fill(false);
+  for(let a=0;a<n;a++){
+    const rs={},cs={};
+    for(let b=0;b<n;b++){
+      const ri=a*n+b,ci=b*n+a;
+      if(vals[ri])(rs[vals[ri]]=rs[vals[ri]]||[]).push(ri);
+      if(vals[ci])(cs[vals[ci]]=cs[vals[ci]]||[]).push(ci);
+    }
+    for(const o of [rs,cs])for(const k in o)if(o[k].length>1)o[k].forEach(i=>dup[i]=true);
+  }
+  const bad=P.cages.map(cg=>cageOK(cg,vals)===false);
+  const full=vals.every(Boolean);
+  const solvedNow=full&&!dup.some(Boolean)&&!bad.some(Boolean);
+  if(solvedNow&&!G.done){G.done=true;onSolved()}
+  const done=G.done;
+  const show=$('showErr').checked||full;
+  const sr=sel/n|0,sc=sel%n,sv=vals[sel];
+  for(let i=0;i<N;i++){
+    const el=cells[i],k=P.cageOf[i],cg=P.cages[k];
+    el._val.textContent=vals[i]||'';
+    let t='';if(!vals[i])for(let d=1;d<=n;d++)if(notes[i]&(1<<d))t+=d;
+    el._nts.textContent=t;
+    el.classList.toggle('sel',i===sel&&!done);
+    el.classList.toggle('peer',!done&&i!==sel&&((i/n|0)===sr||i%n===sc));
+    el.classList.toggle('same',!done&&i!==sel&&sv>0&&vals[i]===sv);
+    el.classList.toggle('dup',!done&&show&&dup[i]);
+    el.classList.toggle('bad',!done&&show&&bad[k]);
+    if(el._lab)el._lab.classList.toggle('bad',!done&&show&&bad[k]);
+    el.setAttribute('aria-label','Row '+((i/n|0)+1)+', column '+(i%n+1)+', cage '+cg.target+' '+cg.op+', '+(vals[i]?'value '+vals[i]:'empty'));
+  }
+  $('board').classList.toggle('done',done);
+  $('timer').textContent=fmt(G.secs);
+  $('notesBtn').setAttribute('aria-pressed',notesMode);
+  $('winBox').hidden=!done;
+  for(const id of ['keys']) $(id).hidden=done;
+  document.querySelector('.tools').hidden=done;
+  const st=$('status');
+  if(done)st.textContent='';
+  else if(full)st.textContent='Every cell is filled, but something is off. Check the red cells.';
+  else st.textContent=G.mode==='daily'?'One solution. Hints add to your time record.':(P.unique?'This grid has exactly one solution.':'This grid may have more than one solution. Any valid fill counts.');
+  if(done){
+    const h=history()[G.key];
+    if(G.mode==='daily'){
+      $('winHead').textContent='Daily solved';
+      $('winText').textContent=(h?'Time '+fmt(h.secs)+(h.hints?', '+h.hints+' hint'+(h.hints>1?'s':''):''):'')+'. Streak: '+streak()+' day'+(streak()===1?'':'s')+'. Come back tomorrow for a new one.';
+      $('winNext').textContent='Practice a grid';
+    }else{
+      const best=store.get('bests',{})[n];
+      $('winHead').textContent='Solved in '+fmt(G.secs);
+      $('winText').textContent=G.hints?'You used '+G.hints+' hint'+(G.hints>1?'s':'')+', so this time doesn’t count as a best.':(best===G.secs?'New best for '+n+'×'+n+'.':'Your best for '+n+'×'+n+' is '+fmt(best)+'.');
+      $('winNext').textContent='Next '+n+'×'+n;
+    }
+  }
+}
+function onSolved(){
+  if(G.mode==='daily'){
+    const h=history();if(!h[G.key]){h[G.key]={secs:G.secs,hints:G.hints};store.set('history',h)}
+  }else if(!G.hints){
+    const b=store.get('bests',{});const n=G.P.n;if(!b[n]||G.secs<b[n]){b[n]=G.secs;store.set('bests',b)}
+  }
+  saveGame();
+}
+
+function push(){undo.push({v:G.vals.slice(),n:G.notes.slice()});if(undo.length>300)undo.shift()}
+function place(d,asNote){
+  if(!G||G.done||d<1||d>G.P.n)return;
+  const vals=G.vals,notes=G.notes;push();
+  if(asNote){if(!vals[sel])notes[sel]^=1<<d;else{undo.pop();return}}
+  else if(vals[sel]===d)vals[sel]=0;
+  else{
+    vals[sel]=d;notes[sel]=0;
+    const n=G.P.n,r=sel/n|0,c=sel%n;
+    for(let k=0;k<n;k++){notes[r*n+k]&=~(1<<d);notes[k*n+c]&=~(1<<d)}
+  }
+  update();saveGame();
+}
+function erase(){if(!G||G.done||(!G.vals[sel]&&!G.notes[sel]))return;push();G.vals[sel]=0;G.notes[sel]=0;update();saveGame()}
+
+$('dailyBtn').onclick=openDaily;
+$('practiceBtn').onclick=()=>openPractice(false);
+$('resumeBtn').onclick=()=>openPractice(true);
+$('backBtn').onclick=()=>show('home');
+$('winMenu').onclick=()=>show('home');
+$('winNext').onclick=()=>{if(G.mode==='daily'){cfg.n=Math.min(cfg.n,9);}openPractice(false)};
+$('notesBtn').onclick=()=>{notesMode=!notesMode;update()};
+$('eraseBtn').onclick=erase;
+$('undoBtn').onclick=()=>{if(G.done||!undo.length)return;const s=undo.pop();G.vals=s.v;G.notes=s.n;update();saveGame()};
+$('clearBtn').onclick=()=>{if(G.done||!G.vals.some(Boolean)&&!G.notes.some(Boolean))return;push();G.vals.fill(0);G.notes.fill(0);update();saveGame()};
+$('hintBtn').onclick=()=>{
+  if(G.done)return;const P=G.P;
+  let i=sel;if(G.vals[i]===P.sol[i]){i=G.vals.findIndex((v,k)=>v!==P.sol[k]);if(i<0)return}
+  push();sel=i;G.vals[i]=P.sol[i];G.notes[i]=0;G.hints++;update();saveGame();
+};
+$('showErr').checked=store.get('showErr',true);
+$('showErr').onchange=()=>{store.set('showErr',$('showErr').checked);if(G)update()};
+
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||!G||$('game').hidden)return;
+  const n=G.P.n,m=/^(?:Digit|Numpad)(\d)$/.exec(e.code);
+  if(m){const d=+m[1];if(d===0)erase();else place(d,notesMode!==e.shiftKey);e.preventDefault();return}
+  let r=sel/n|0,c=sel%n;
+  switch(e.key){
+    case 'ArrowUp':r=Math.max(0,r-1);break;
+    case 'ArrowDown':r=Math.min(n-1,r+1);break;
+    case 'ArrowLeft':c=Math.max(0,c-1);break;
+    case 'ArrowRight':c=Math.min(n-1,c+1);break;
+    case 'Backspace':case 'Delete':erase();e.preventDefault();return;
+    case 'n':case 'N':notesMode=!notesMode;update();return;
+    case 'Escape':show('home');return;
+    default:return;
+  }
+  e.preventDefault();sel=r*n+c;update();
+});
+
+let tick=0;
+setInterval(()=>{
+  if(G&&!G.done&&!$('game').hidden&&!document.hidden){G.secs++;$('timer').textContent=fmt(G.secs);if(++tick%5===0)saveGame()}
+},1000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveGame();else if($('game').hidden)renderHome()});
+window.addEventListener('pagehide',saveGame);
+
+renderHome();
+
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+window.__kk={dailyPuzzle,generate,countSolutions,dkey};
+})();
+</script>
+</body>
+</html>
