@@ -1,0 +1,190 @@
+import { useEffect, useRef, useState } from 'react'
+import type { KenKenPuzzle } from '../types'
+
+interface Props {
+  puzzle: KenKenPuzzle
+  onSubmit: (flatAnswer: string) => void
+  disabled?: boolean
+  /** Reset the grid when a fresh question arrives, but not on a wrong attempt. */
+  resetKey: string
+}
+
+const OP_LABEL: Record<string, string> = { '+': '+', '-': '−', '×': '×', '÷': '÷', '': '' }
+
+/**
+ * The cell each cage's clue is printed in: the one nearest the top-left,
+ * reading order, same convention every published KenKen uses.
+ */
+function clueCellOf(cells: [number, number][]): string {
+  const sorted = [...cells].sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  return `${sorted[0][0]},${sorted[0][1]}`
+}
+
+/**
+ * Which edges of a cell sit on a cage boundary — that's what gets the thick
+ * border. An interior edge (same cage on both sides) stays thin.
+ */
+function cageOf(size: number, puzzle: KenKenPuzzle): (number | null)[][] {
+  const map: (number | null)[][] = Array.from({ length: size }, () => new Array(size).fill(null))
+  puzzle.cages.forEach((cage, i) => {
+    for (const [r, c] of cage.cells) map[r][c] = i
+  })
+  return map
+}
+
+export function KenKenGrid({ puzzle, onSubmit, disabled, resetKey }: Props) {
+  const { size } = puzzle
+  const [values, setValues] = useState<string[]>(() => new Array(size * size).fill(''))
+  const [selected, setSelected] = useState(0)
+  const cageIndex = useRef(cageOf(size, puzzle))
+  const clueCells = useRef(new Set(puzzle.cages.map((c) => clueCellOf(c.cells))))
+
+  useEffect(() => {
+    setValues(new Array(size * size).fill(''))
+    setSelected(0)
+    cageIndex.current = cageOf(size, puzzle)
+    clueCells.current = new Set(puzzle.cages.map((c) => clueCellOf(c.cells)))
+    // resetKey changes only when the question itself changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetKey])
+
+  const cageAt = (r: number, c: number) => cageIndex.current[r][c]
+  const thickBorder = (r: number, c: number, dr: number, dc: number) => {
+    const nr = r + dr
+    const nc = c + dc
+    if (nr < 0 || nr >= size || nc < 0 || nc >= size) return true
+    return cageAt(r, c) !== cageAt(nr, nc)
+  }
+
+  const setDigit = (digit: string) => {
+    if (disabled) return
+    setValues((v) => {
+      const next = [...v]
+      next[selected] = digit
+      return next
+    })
+    setSelected((i) => Math.min(size * size - 1, i + 1))
+  }
+
+  const complete = values.every((v) => v !== '')
+
+  return (
+    <div className="no-select">
+      <div
+        className="grid gap-0 mx-auto bg-edge rounded-xl overflow-hidden"
+        style={{ gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))`, maxWidth: size <= 4 ? 320 : 420 }}
+      >
+        {Array.from({ length: size * size }, (_, i) => {
+          const r = Math.floor(i / size)
+          const c = i % size
+          const cage = puzzle.cages[cageAt(r, c)!]
+          const isClueCell = clueCells.current.has(`${r},${c}`)
+          const isSelected = selected === i
+          return (
+            <button
+              key={i}
+              type="button"
+              disabled={disabled}
+              onClick={() => setSelected(i)}
+              className={`relative aspect-square flex items-center justify-center bg-surface text-xl sm:text-2xl font-semibold transition ${
+                isSelected ? 'bg-accent2/20' : ''
+              }`}
+              style={{
+                borderTop: `${thickBorder(r, c, -1, 0) ? 2 : 1}px solid ${thickBorder(r, c, -1, 0) ? '#8fa3c7' : '#2a3a5c'}`,
+                borderLeft: `${thickBorder(r, c, 0, -1) ? 2 : 1}px solid ${thickBorder(r, c, 0, -1) ? '#8fa3c7' : '#2a3a5c'}`,
+                borderRight: thickBorder(r, c, 0, 1) ? '2px solid #8fa3c7' : 'none',
+                borderBottom: thickBorder(r, c, 1, 0) ? '2px solid #8fa3c7' : 'none',
+              }}
+              aria-label={`Row ${r + 1}, column ${c + 1}`}
+            >
+              {isClueCell && (
+                <span className="absolute top-0.5 left-1 text-[10px] text-accent2 font-bold">
+                  {cage.target}
+                  {OP_LABEL[cage.op]}
+                </span>
+              )}
+              <span data-testid={`kenken-cell-${r}-${c}`}>{values[i]}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="grid gap-2 mt-4" style={{ gridTemplateColumns: `repeat(${Math.min(size, 5)}, minmax(0, 1fr))` }}>
+        {Array.from({ length: size }, (_, i) => i + 1).map((n) => (
+          <button
+            key={n}
+            type="button"
+            disabled={disabled}
+            onClick={() => setDigit(String(n))}
+            className="btn min-h-[52px] text-xl font-semibold bg-card border border-edge"
+          >
+            {n}
+          </button>
+        ))}
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => setDigit('')}
+          className="btn min-h-[52px] text-lg font-semibold bg-surface border border-edge text-muted"
+        >
+          ⌫
+        </button>
+      </div>
+
+      <button
+        className="btn-primary w-full mt-3"
+        disabled={disabled || !complete}
+        onClick={() => onSubmit(values.join(''))}
+      >
+        Check
+      </button>
+    </div>
+  )
+}
+
+/** Read-only, for the worked explanation after a second miss. */
+export function KenKenSolution({ puzzle, solution }: { puzzle: KenKenPuzzle; solution: string }) {
+  const { size } = puzzle
+  const cageIndex = cageOf(size, puzzle)
+  const clueCells = new Set(puzzle.cages.map((c) => clueCellOf(c.cells)))
+  const thickBorder = (r: number, c: number, dr: number, dc: number) => {
+    const nr = r + dr
+    const nc = c + dc
+    if (nr < 0 || nr >= size || nc < 0 || nc >= size) return true
+    return cageIndex[r][c] !== cageIndex[nr][nc]
+  }
+
+  return (
+    <div
+      className="grid gap-0 mx-auto bg-edge rounded-xl overflow-hidden mt-2"
+      style={{ gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))`, maxWidth: 240 }}
+    >
+      {Array.from({ length: size * size }, (_, i) => {
+        const r = Math.floor(i / size)
+        const c = i % size
+        const cage = puzzle.cages[cageIndex[r][c]!]
+        const isClueCell = clueCells.has(`${r},${c}`)
+        return (
+          <div
+            key={i}
+            className="relative aspect-square flex items-center justify-center bg-surface text-sm font-semibold"
+            style={{
+              borderTop: `${thickBorder(r, c, -1, 0) ? 2 : 1}px solid ${thickBorder(r, c, -1, 0) ? '#8fa3c7' : '#2a3a5c'}`,
+              borderLeft: `${thickBorder(r, c, 0, -1) ? 2 : 1}px solid ${thickBorder(r, c, 0, -1) ? '#8fa3c7' : '#2a3a5c'}`,
+              borderRight: thickBorder(r, c, 0, 1) ? '2px solid #8fa3c7' : 'none',
+              borderBottom: thickBorder(r, c, 1, 0) ? '2px solid #8fa3c7' : 'none',
+            }}
+          >
+            {isClueCell && (
+              <span className="absolute top-0.5 left-1 text-[8px] text-accent2 font-bold">
+                {cage.target}
+                {OP_LABEL[cage.op]}
+              </span>
+            )}
+            <span>{solution[i]}</span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}

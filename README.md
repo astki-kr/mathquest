@@ -164,6 +164,52 @@ German question answered incorrectly **does not count as a skill error** — it 
 re-served in English, and if they get it right there, the issue was vocabulary,
 not maths.
 
+### Puzzle Mode and KenKen
+
+A fourth entry point alongside Daily Challenge, Quick Session and Topic
+Practice, for a learner who specifically likes number-pattern and logic
+puzzles: `series`, `deduction` and a new skill, `kenken`, interleaved — nothing
+else. Deduction is normally gated out of auto-composed sessions until three
+other skills reach level 4 (spec §8); Puzzle Mode is opened deliberately, the
+same way a topic is chosen, so it is exempt here too.
+
+**KenKen** is the grid-based arithmetic logic puzzle: fill an *n*×*n* grid so
+every row and column contains each number from 1 to *n* exactly once (a mini
+Sudoku), and the numbers in each boxed "cage" combine — using the shown
+operation — to the cage's target.
+
+- **Generation is exact, not searched for.** A valid solved grid is built
+  directly from a cyclic Latin square (valid by construction; permuting its
+  rows, columns and symbols preserves that), so there is no backtracking on
+  the way to "a grid that works." Cages are grown by randomized, edge-connected
+  walks, sized by level (1–2 cells at level 1, up to 4 at level 10).
+- **Uniqueness is checked, with a bounded worst case.** A backtracking solver
+  counts solutions up to 2 and stops the instant it stops mattering (only
+  "exactly one" vs. "more than one" is ever needed). If a layout isn't uniquely
+  solvable, the generator retries — up to 15 times, same seeded `rng`, so the
+  result stays reproducible — and accepts the last attempt if none resolve.
+  Worst measured single-generation time at the hardest level (6×6): 127ms
+  across 500 samples. No stall is visible when a question is served.
+- **Subtraction and division cages stay exactly two cells**, the standard
+  KenKen convention — neither operation has an unambiguous value for three or
+  more numbers. Three-or-more-cell cages only ever use `+` or `×`.
+- **Grid solving is genuinely slow work**, nothing like a one-line sum, so its
+  `fastThresholdMs` (used only for promotion, never demotion) scales with grid
+  size rather than using the shared level-based curve.
+- **Classified `kind: 'core'`, not `'strength'`, and marked `slow: true`.**
+  Both matter: `'strength'` is what recovery mode and the Quick/Daily
+  opener-closer bias reach for as a *fast* confidence win after a miss, and a
+  multi-minute grid puzzle is the opposite of that — so it must never be
+  recovery's answer to two misses in a row. `slow` excludes it from Quick
+  Session and Daily Challenge outright, since both run to a tight time budget
+  (5–7 minutes) a 6×6 grid would blow through uninvited. It stays available in
+  Topic Practice and Puzzle Mode, where spending real time on it is the point.
+
+A wrong full-grid attempt does not clear the grid — the two-attempt rule shows
+a clue and lets the child fix what's wrong rather than restart from blank, and
+the worked explanation after a second miss renders the actual solved grid, not
+just text.
+
 ---
 
 ## Layout

@@ -13,9 +13,13 @@ describe('generators', () => {
         expect(skill.ladder).toHaveLength(10)
       })
 
+      // KenKen puzzles cost real solver time; a smaller sample is still
+      // plenty to catch a wiring bug, and keeps the suite fast.
+      const seedCount = skill.id === 'kenken' ? 15 : 60
+
       for (let level = 1; level <= 10; level++) {
         it(`level ${level} produces valid questions`, () => {
-          for (let seed = 0; seed < 60; seed++) {
+          for (let seed = 0; seed < seedCount; seed++) {
             const q = skill.generate(level, makeRng(seed * 7919 + level))
             const where = `${skill.id} L${level} seed ${seed} (${q.qType})`
 
@@ -54,6 +58,38 @@ describe('generators', () => {
               expect(q.choices!.length, where).toBeGreaterThanOrEqual(2)
               const hits = q.choices!.filter((c) => answersMatch(c, q.answer))
               expect(hits.length, `${where} choices=${q.choices!.join('|')} answer=${q.answer}`).toBe(1)
+            }
+
+            // A grid question's answer must reconstruct into a solution that
+            // actually satisfies the puzzle it was generated with — this is
+            // the end-to-end wiring check; the grid math itself is proven
+            // exhaustively in kenkenGrid.test.ts.
+            if (q.answerType === 'grid') {
+              expect(q.grid, where).toBeDefined()
+              const size = q.grid!.size
+              const flat = String(q.answer)
+              expect(flat, where).toHaveLength(size * size)
+              const solved: number[][] = Array.from({ length: size }, (_, r) =>
+                Array.from({ length: size }, (_, c) => Number(flat[r * size + c])),
+              )
+              for (const row of solved) expect(new Set(row).size, where).toBe(size)
+              for (let c = 0; c < size; c++) {
+                expect(new Set(solved.map((row) => row[c])).size, where).toBe(size)
+              }
+              for (const cage of q.grid!.cages) {
+                const values = cage.cells.map(([r, c]) => solved[r][c])
+                const actual =
+                  cage.op === ''
+                    ? values[0]
+                    : cage.op === '+'
+                      ? values.reduce((a, b) => a + b, 0)
+                      : cage.op === '×'
+                        ? values.reduce((a, b) => a * b, 1)
+                        : cage.op === '-'
+                          ? Math.abs(values[0] - values[1])
+                          : Math.max(...values) / Math.min(...values)
+                expect(actual, `${where} cage ${JSON.stringify(cage)}`).toBe(cage.target)
+              }
             }
           }
         })

@@ -62,6 +62,13 @@ export function Home() {
           <span>Topic Practice</span>
           <span className="text-sm font-medium text-muted">pick a skill</span>
         </button>
+        <button
+          className="btn-ghost w-full flex items-center justify-between"
+          onClick={() => startSession('puzzle', 10)}
+        >
+          <span>Puzzle Mode</span>
+          <span className="text-sm font-medium text-muted">series, logic &amp; KenKen</span>
+        </button>
       </div>
 
       <button className="w-full text-center text-sm text-muted py-3" onClick={() => go('vocab')}>

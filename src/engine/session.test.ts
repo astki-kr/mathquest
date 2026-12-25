@@ -217,3 +217,92 @@ describe('session summary', () => {
     expect(save.totals.firstTryCorrect).toBe(1)
   })
 })
+
+describe('Puzzle Mode', () => {
+  it('serves only series, deduction and kenken, bypassing the weak-skill gate for deduction', () => {
+    for (let i = 0; i < 20; i++) {
+      const save = emptySave()
+      const engine = new SessionEngine(save, { mode: 'puzzle', length: 10 })
+      const served = playThrough(engine, true)
+      for (const s of served) expect(['series', 'deduction', 'kenken']).toContain(s!.question.skillId)
+    }
+  })
+
+  it('never opens or closes on deduction', () => {
+    for (let i = 0; i < 20; i++) {
+      const save = emptySave()
+      const engine = new SessionEngine(save, { mode: 'puzzle', length: 10 })
+      const served = playThrough(engine, true)
+      expect(served[0]!.question.skillId).not.toBe('deduction')
+      expect(served[served.length - 1]!.question.skillId).not.toBe('deduction')
+    }
+  })
+
+  it('never serves two consecutive questions from the same skill', () => {
+    for (let i = 0; i < 20; i++) {
+      const save = emptySave()
+      const engine = new SessionEngine(save, { mode: 'puzzle', length: 10 })
+      const served = playThrough(engine, true)
+      for (let j = 1; j < served.length; j++) {
+        expect(served[j]!.question.skillId).not.toBe(served[j - 1]!.question.skillId)
+      }
+    }
+  })
+})
+
+describe('time-boxed modes exclude slow skills', () => {
+  it('never serves kenken in a Quick Session', () => {
+    for (let i = 0; i < 15; i++) {
+      const save = emptySave()
+      const engine = new SessionEngine(save, { mode: 'quick', length: 12 })
+      const served = playThrough(engine, true)
+      for (const s of served) expect(s!.question.skillId).not.toBe('kenken')
+    }
+  })
+
+  it('never serves kenken in a Daily Challenge', () => {
+    for (const length of [3, 5]) {
+      for (let i = 0; i < 10; i++) {
+        const save = emptySave()
+        const engine = new SessionEngine(save, { mode: 'daily', length })
+        const served = playThrough(engine, true)
+        for (const s of served) expect(s!.question.skillId).not.toBe('kenken')
+      }
+    }
+  })
+
+  it('never serves kenken for recovery, even in Puzzle Mode', () => {
+    // Two misses in a row anywhere trigger recovery — assert it always lands
+    // on something fast (series), never the one skill that takes real time.
+    for (let i = 0; i < 15; i++) {
+      const save = emptySave()
+      const engine = new SessionEngine(save, { mode: 'puzzle', length: 10 })
+      let misses = 0
+      let guard = 0
+      for (;;) {
+        if (guard++ > 60) break
+        const q = engine.next()
+        if (!q) break
+        for (const t of q.introduceTerms) engine.introduceTerm(t)
+        if (misses >= 2) {
+          expect(q.bucket).toBe('recovery')
+          expect(q.question.skillId).not.toBe('kenken')
+        }
+        // secondTryCorrect must be false here, not true: a second-attempt
+        // -correct is a resolved partial success and must never count toward
+        // a miss streak (that is the two-attempt rule working as intended) —
+        // only a fully-wrong answer should extend consecutiveMisses.
+        const miss = misses < 2
+        engine.submit({ firstTryCorrect: !miss, secondTryCorrect: miss ? false : null, hintUsed: false, ms: 5000 })
+        misses = miss ? misses + 1 : 0
+      }
+    }
+  })
+
+  it('still allows kenken in Topic Practice, chosen deliberately', () => {
+    const save = emptySave()
+    const engine = new SessionEngine(save, { mode: 'topic', length: 8, topicSkillId: 'kenken' })
+    const served = playThrough(engine, true)
+    expect(served.every((s) => s!.question.skillId === 'kenken')).toBe(true)
+  })
+})

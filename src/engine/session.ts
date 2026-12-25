@@ -7,7 +7,7 @@ import type {
   SaveState,
   SkillState,
 } from '../types'
-import { GATED_SKILLS, SKILL_IDS, STRENGTH_SKILLS, generateQuestion, getSkill } from '../skills'
+import { GATED_SKILLS, PUZZLE_SKILLS, SKILL_IDS, STRENGTH_SKILLS, generateQuestion, getSkill } from '../skills'
 import { initialSkillState, masteredLevel, recordAnswer } from './adaptive'
 import { advanceReview, dueReviews, reviewLevel, scheduleReview } from './srs'
 import { GERMAN_EVERY, MAX_NEW_TERMS_PER_DAY, VOCAB_BY_DE } from '../i18n/vocab'
@@ -139,8 +139,19 @@ export class SessionEngine {
 
   private availableSkills(): string[] {
     if (this.config.mode === 'topic' && this.config.topicSkillId) return [this.config.topicSkillId]
+    // Puzzle Mode is opened deliberately, the same way a topic is chosen — so
+    // deduction is exempt from the gate here too, not just in Topic Practice.
+    if (this.config.mode === 'puzzle') return PUZZLE_SKILLS
     const open = this.gateOpen()
-    return SKILL_IDS.filter((id) => open || !GATED_SKILLS.includes(id))
+    const base = SKILL_IDS.filter((id) => open || !GATED_SKILLS.includes(id))
+    // Quick Session and Daily Challenge run to a tight time budget; a 'slow'
+    // skill (a multi-minute grid puzzle) has no business eating that budget
+    // uninvited. Topic Practice and Puzzle Mode are both deliberately chosen,
+    // so they are exempt, same reasoning as the gate above.
+    if (this.config.mode === 'quick' || this.config.mode === 'daily') {
+      return base.filter((id) => !getSkill(id).slow)
+    }
+    return base
   }
 
   private buildPlan(): Bucket[] {
@@ -157,6 +168,24 @@ export class SessionEngine {
       // always closes at a mastered level.
       if (length <= 3) return ['confidence', 'due', 'closer']
       return ['confidence', 'stretch', 'due', 'confidence', 'closer']
+    }
+    if (mode === 'puzzle') {
+      if (length === 0) return [] // endless
+      // Same shape as Quick Session, scaled down to a 3-skill pool: an
+      // opener and closer biased toward the strength skills (series/kenken,
+      // since deduction is 'weak' and 'strength'-only buckets exclude it),
+      // a couple of spaced-repetition reviews, and the rest confidence work
+      // spread — by the usual no-repeat rule — across all three skills.
+      const middleCount = Math.max(0, length - 3)
+      const dueCount = Math.min(2, middleCount)
+      const confidenceCount = middleCount - dueCount
+      const middle: Bucket[] = [
+        ...Array<Bucket>(dueCount).fill('due'),
+        ...Array<Bucket>(confidenceCount).fill('confidence'),
+      ]
+      const plan: Bucket[] = ['strength', ...this.shuffle(middle), 'closer']
+      plan.splice(Math.random() < 0.5 ? 1 : 2, 0, 'stretch')
+      return plan
     }
     // Quick session: 3 due, 6 current-level, 2 strength, 1 stretch = 12.
     const middle: Bucket[] = [
@@ -322,7 +351,12 @@ export class SessionEngine {
         return this.serve(skillId, clamp(this.state(skillId).level + 1, 1, 10), 'stretch')
       }
       case 'strength': {
-        const skillId = this.pickSkill({ onlyStrength: true })
+        // Puzzle Mode's two likeable anchors are series and kenken — the
+        // kind-based STRENGTH_SKILLS filter would only ever find series,
+        // since kenken is deliberately not 'strength' (see its definition).
+        const skillId = this.pickSkill(
+          this.config.mode === 'puzzle' ? { restrictTo: ['series', 'kenken'] } : { onlyStrength: true },
+        )
         const st = this.state(skillId)
         return this.serve(skillId, clamp(masteredLevel(st) + (Math.random() < 0.5 ? 0 : 1), 1, 10), 'strength')
       }
@@ -336,7 +370,11 @@ export class SessionEngine {
         return this.serve(skillId, 1, 'recovery')
       }
       case 'closer': {
-        const skillId = this.pickSkill({ excludeWeak: true, preferStrength: true })
+        const skillId = this.pickSkill(
+          this.config.mode === 'puzzle'
+            ? { restrictTo: ['series', 'kenken'] }
+            : { excludeWeak: true, preferStrength: true },
+        )
         const st = this.state(skillId)
         const level = clamp(masteredLevel(st) - this.extraClosers, 1, 10)
         return this.serve(skillId, level, 'closer')
@@ -370,9 +408,14 @@ export class SessionEngine {
     preferStrength?: boolean
     strongest?: boolean
     maxLevel?: number
+    /** Restrict to exactly this set, bypassing the kind-based filters below. */
+    restrictTo?: string[]
   }): string {
     let pool = this.availableSkills()
-    if (opts.onlyStrength || opts.preferStrength) {
+    if (opts.restrictTo) {
+      const restricted = pool.filter((id) => opts.restrictTo!.includes(id))
+      if (restricted.length) pool = restricted
+    } else if (opts.onlyStrength || opts.preferStrength) {
       const strong = pool.filter((id) => STRENGTH_SKILLS.includes(id))
       if (strong.length) pool = strong
     }

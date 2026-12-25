@@ -23,6 +23,8 @@ export const MILESTONES: Milestone[] = [
   { id: 'all_level_4', title: 'Broad base', icon: '🧭', detail: 'Every skill at level 4 or above', earned: (s) => SKILL_IDS.every((id) => s.skills[id].highWaterMark >= 4) },
   { id: 'word_problems_5', title: 'Word problems level 5', icon: '📚', detail: 'Reached level 5 in word problems', earned: (s) => s.skills.word_problems.highWaterMark >= 5 },
   { id: 'deduction_5', title: 'Deduction level 5', icon: '🕵️', detail: 'Reached level 5 in logic and deduction', earned: (s) => s.skills.deduction.highWaterMark >= 5 },
+  { id: 'kenken_5', title: 'KenKen level 5', icon: '🧩', detail: 'Reached level 5 in KenKen', earned: (s) => s.skills.kenken.highWaterMark >= 5 },
+  { id: 'kenken_10', title: 'KenKen master', icon: '🏆', detail: 'Reached level 10 in KenKen', earned: (s) => s.skills.kenken.highWaterMark >= 10 },
 ]
 
 /** Returns the milestones newly unlocked by this save, and records them. */

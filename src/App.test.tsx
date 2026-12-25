@@ -309,3 +309,150 @@ describe('progress survives a bad read', () => {
     expect(r.save.totals.questions).toBe(480)
   })
 })
+
+describe('Puzzle Mode', () => {
+  it('is reachable from the home screen and only serves series, deduction and kenken', () => {
+    render(<App />)
+    fireEvent.click(screen.getByText('Puzzle Mode'))
+    expect(useStore.getState().screen).toBe('question')
+
+    let guard = 0
+    const seen = new Set<string>()
+    while (useStore.getState().screen === 'question' && guard++ < 60) {
+      if (useStore.getState().phase === 'glossary') {
+        fireEvent.click(screen.getByText('Got it'))
+        continue
+      }
+      seen.add(useStore.getState().served!.question.skillId)
+      answerCorrectly()
+      const next = screen.queryByRole('button', { name: /^Next$|Try it in English/ })
+      if (next) fireEvent.click(next)
+    }
+
+    expect(useStore.getState().screen).toBe('summary')
+    for (const id of seen) expect(['series', 'deduction', 'kenken']).toContain(id)
+  })
+
+  it('never serves two consecutive questions from the same puzzle skill', () => {
+    render(<App />)
+    act(() => useStore.getState().startSession('puzzle', 10))
+    let last: string | null = null
+    let guard = 0
+    while (useStore.getState().screen === 'question' && guard++ < 60) {
+      if (useStore.getState().phase === 'glossary') {
+        fireEvent.click(screen.getByText('Got it'))
+        continue
+      }
+      const current = useStore.getState().served!.question.skillId
+      expect(current).not.toBe(last)
+      last = current
+      answerCorrectly()
+      const next = screen.queryByRole('button', { name: /^Next$|Try it in English/ })
+      if (next) fireEvent.click(next)
+    }
+  })
+
+  it('opens and closes on series or kenken, never on deduction', () => {
+    for (let i = 0; i < 10; i++) {
+      localStorage.clear()
+      useStore.setState({ save: emptySave() })
+      render(<App />)
+      act(() => useStore.getState().startSession('puzzle', 10))
+      const opener = useStore.getState().served!.question.skillId
+      expect(opener).not.toBe('deduction')
+
+      let guard = 0
+      while (useStore.getState().screen === 'question' && guard++ < 60) {
+        if (useStore.getState().phase === 'glossary') {
+          fireEvent.click(screen.getByText('Got it'))
+          continue
+        }
+        answerCorrectly()
+        const next = screen.queryByRole('button', { name: /^Next$|Try it in English/ })
+        if (next) fireEvent.click(next)
+      }
+      cleanup()
+    }
+  })
+})
+
+describe('KenKen grid interaction', () => {
+  function startKenKen() {
+    render(<App />)
+    act(() => useStore.getState().startSession('topic', 8, 'kenken'))
+    if (useStore.getState().phase === 'glossary') fireEvent.click(screen.getByText('Got it'))
+    return useStore.getState().served!.question
+  }
+
+  function fillGrid(solutionString: string, size: number) {
+    for (let i = 0; i < size * size; i++) {
+      const r = Math.floor(i / size)
+      const c = i % size
+      fireEvent.click(screen.getByLabelText(`Row ${r + 1}, column ${c + 1}`))
+      fireEvent.click(screen.getByRole('button', { name: solutionString[i] }))
+    }
+  }
+
+  it('renders one cell per grid square and a Check button', () => {
+    const q = startKenKen()
+    const size = q.grid!.size
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        expect(screen.getByLabelText(`Row ${r + 1}, column ${c + 1}`)).toBeTruthy()
+      }
+    }
+    expect(screen.getByRole('button', { name: 'Check' })).toBeTruthy()
+  })
+
+  it('solves correctly when the full solution is entered', () => {
+    const q = startKenKen()
+    const size = q.grid!.size
+    fillGrid(String(q.answer), size)
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(useStore.getState().phase).toBe('correct')
+  })
+
+  it('keeps what was typed after a wrong attempt, instead of clearing the grid', () => {
+    const q = startKenKen()
+    const size = q.grid!.size
+    const solution = String(q.answer)
+    // Swap the first two digits so it is wrong, but still fully filled.
+    const wrong = solution[1] + solution[0] + solution.slice(2)
+    fillGrid(wrong, size)
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+
+    expect(useStore.getState().phase).toBe('hint')
+    // The grid still shows what was typed — nothing was erased.
+    const firstCell = screen.getByLabelText('Row 1, column 1')
+    expect(firstCell.textContent).toContain(wrong[0])
+  })
+
+  it('shows the solved grid in the worked explanation after a second miss', () => {
+    const q = startKenKen()
+    const size = q.grid!.size
+    const solution = String(q.answer)
+    const wrong = solution[1] + solution[0] + solution.slice(2)
+    fillGrid(wrong, size)
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    fillGrid(wrong, size)
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+
+    expect(useStore.getState().phase).toBe('explain')
+    expect(screen.getByText("Let's work it through.")).toBeTruthy()
+  })
+
+  it('starts a fresh, empty grid for the next question', () => {
+    const q = startKenKen()
+    const size = q.grid!.size
+    fillGrid(String(q.answer), size)
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Next$/ }))
+
+    if (useStore.getState().phase === 'glossary') fireEvent.click(screen.getByText('Got it'))
+    for (let i = 0; i < size * size; i++) {
+      const r = Math.floor(i / size)
+      const c = i % size
+      expect(screen.getByTestId(`kenken-cell-${r}-${c}`).textContent).toBe('')
+    }
+  })
+})

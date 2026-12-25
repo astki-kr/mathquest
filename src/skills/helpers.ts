@@ -1,4 +1,4 @@
-import type { AnswerType, Question, RNG, ScaffoldStep } from '../types'
+import type { AnswerType, KenKenPuzzle, Question, RNG, ScaffoldStep } from '../types'
 import { fastThreshold } from '../lib/util'
 
 export interface QSpec {
@@ -16,6 +16,8 @@ export interface QSpec {
   steps?: ScaffoldStep[]
   /** Weak skills get more thinking time before an answer counts as "fast". */
   thresholdMultiplier?: number
+  /** KenKen only. */
+  grid?: KenKenPuzzle
 }
 
 export function mkQuestion(spec: QSpec, rng: RNG): Question {
@@ -34,6 +36,7 @@ export function mkQuestion(spec: QSpec, rng: RNG): Question {
     fastThresholdMs: fastThreshold(spec.level, spec.thresholdMultiplier ?? 1),
     qType: spec.qType,
     steps: spec.steps,
+    grid: spec.grid,
   }
 }
 

@@ -1,7 +1,7 @@
 // Guardrail rate sweep: `npx vite-node src/engine/sweep.ts`. Not shipped.
 import { sweep } from './simulate'
 
-const s = sweep(25, 12)
+const s = sweep(25, 12, 500, [3, 8])
 const pct = (n: number) => `${((n / s.sessions) * 100).toFixed(3)}%`
 console.log('sessions simulated      ', s.sessions)
 console.log('three consecutive misses', s.threeMiss, pct(s.threeMiss))

@@ -1,14 +1,28 @@
 // Core domain types. Everything the engine touches is defined here.
 
 export type Lang = 'en' | 'de'
-export type Mode = 'daily' | 'quick' | 'topic'
-export type AnswerType = 'numeric' | 'choice' | 'text'
+export type Mode = 'daily' | 'quick' | 'topic' | 'puzzle'
+export type AnswerType = 'numeric' | 'choice' | 'text' | 'grid'
 
 /** A scaffold sub-step, used by the word-problem ladder at levels 3-5. */
 export interface ScaffoldStep {
   prompt_en: string
   prompt_de: string
   answer: string | number
+}
+
+/** One group of cells that share a target, used by the KenKen generator. */
+export interface KenKenCage {
+  /** [row, col], zero-indexed. */
+  cells: [number, number][]
+  /** '' marks a single-cell "given" — the clue is just the value itself. */
+  op: '+' | '-' | '×' | '÷' | ''
+  target: number
+}
+
+export interface KenKenPuzzle {
+  size: number
+  cages: KenKenCage[]
 }
 
 export interface Question {
@@ -37,6 +51,8 @@ export interface Question {
   qType: string
   /** Word problems levels 3-5: the visible breakdown. */
   steps?: ScaffoldStep[]
+  /** KenKen only. `answer` is the flattened solution, row-major, e.g. "1234...". */
+  grid?: KenKenPuzzle
 }
 
 export interface RNG {
@@ -59,6 +75,8 @@ export interface Skill {
   name_de: string
   /** Strength skills anchor confidence; weak skills get scaffolding. */
   kind: 'strength' | 'core' | 'weak'
+  /** Excluded from the time-boxed modes (Quick Session, Daily Challenge). */
+  slow?: boolean
   /** Levels 1-10, one line each, shown on the skill map ladder. */
   ladder: string[]
   generate: Generator

@@ -192,7 +192,12 @@ const TAUGHT = ['confidence', 'stretch', 'due', 'strength']
  * guaranteed to be answered correctly — so they have to be measured over a
  * large sample rather than asserted absolutely.
  */
-export function sweep(trials: number, learnersPerTrial: number, minQuestions = 500): SweepStats {
+export function sweep(
+  trials: number,
+  learnersPerTrial: number,
+  minQuestions = 500,
+  abilityRange: [number, number] = [3, 8],
+): SweepStats {
   const stats: SweepStats = {
     sessions: 0,
     threeMiss: 0,
@@ -208,7 +213,7 @@ export function sweep(trials: number, learnersPerTrial: number, minQuestions = 5
   for (let trial = 0; trial < trials; trial++) {
     seedGlobalRandom(1000 + trial * 7919)
     for (let i = 0; i < learnersPerTrial; i++) {
-      const run = simulate(makeLearner(i * 977 + 13 + trial * 31), minQuestions, 0x5eed + trial * 101)
+      const run = simulate(makeLearner(i * 977 + 13 + trial * 31, abilityRange), minQuestions, 0x5eed + trial * 101)
       for (const s of run.sessions) {
         stats.sessions++
         if (s.maxConsecutiveMisses >= 3) stats.threeMiss++

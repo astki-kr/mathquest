@@ -3,6 +3,7 @@ import { AnswerField } from '../components/AnswerField'
 import { ChoiceGrid } from '../components/ChoiceGrid'
 import { GlossaryCard } from '../components/GlossaryCard'
 import { Keypad } from '../components/Keypad'
+import { KenKenGrid, KenKenSolution } from '../components/KenKenGrid'
 import { Scaffold } from '../components/Scaffold'
 import { getSkill } from '../skills'
 import { useStore } from '../store/useStore'
@@ -43,7 +44,9 @@ export function QuestionScreen() {
   }, [q?.id, scaffoldMode])
 
   useEffect(() => {
-    if (!q || q.answerType === 'choice') return
+    // KenKen has its own number pad and cell selection; a physical keyboard
+    // typing into the generic field here would just fight it.
+    if (!q || q.answerType === 'choice' || q.answerType === 'grid') return
     if (phase !== 'asking' && phase !== 'hint') return
     const allowed = q.answerType === 'text' ? /^[0-9./r -]$/i : /^[0-9.-]$/
 
@@ -145,7 +148,7 @@ export function QuestionScreen() {
           </div>
         )}
 
-        {q.answerType !== 'choice' && answering && (
+        {q.answerType !== 'choice' && q.answerType !== 'grid' && answering && (
           <AnswerField
             value={value}
             placeholder={lang === 'de' ? 'Deine Antwort' : 'Your answer'}
@@ -167,7 +170,11 @@ export function QuestionScreen() {
               <>
                 <div className="text-soft font-semibold">Let's work it through.</div>
                 <p className="text-slate-200">{q.explanation}</p>
-                <p className="text-sm text-muted pt-1">The answer was {String(q.answer)}.</p>
+                {q.grid ? (
+                  <KenKenSolution puzzle={q.grid} solution={String(q.answer)} />
+                ) : (
+                  <p className="text-sm text-muted pt-1">The answer was {String(q.answer)}.</p>
+                )}
               </>
             )}
           </div>
@@ -194,6 +201,8 @@ export function QuestionScreen() {
             )}
             {q.answerType === 'choice' && q.choices ? (
               <ChoiceGrid choices={q.choices} onPick={submit} tried={tried} />
+            ) : q.answerType === 'grid' && q.grid ? (
+              <KenKenGrid puzzle={q.grid} onSubmit={submit} resetKey={q.id} />
             ) : (
               <Keypad
                 value={value}
