@@ -444,6 +444,30 @@ describe('KenKen grid interaction', () => {
     expect(screen.getByText("Let's work it through.")).toBeTruthy()
   })
 
+  it('marks exactly one cell as selected, and moves that mark when a different cell is tapped', () => {
+    // Visible selection was the actual bug report: the highlight was a 20%
+    // -opacity tint, too faint to notice on the dark surface. Fixed to a
+    // solid fill; this asserts the underlying state is unambiguous (exactly
+    // one cell, and it tracks the tap) rather than testing specific colours,
+    // which jsdom cannot render anyway.
+    const q = startKenKen()
+    const size = q.grid!.size
+    const selectedCells = () =>
+      Array.from({ length: size * size }, (_, i) => {
+        const r = Math.floor(i / size)
+        const c = i % size
+        return screen.getByLabelText(`Row ${r + 1}, column ${c + 1}`)
+      }).filter((el) => el.getAttribute('aria-selected') === 'true')
+
+    expect(selectedCells()).toHaveLength(1)
+
+    const target = size > 1 ? 'Row 2, column 2' : 'Row 1, column 1'
+    fireEvent.click(screen.getByLabelText(target))
+    const after = selectedCells()
+    expect(after).toHaveLength(1)
+    expect(after[0]).toBe(screen.getByLabelText(target))
+  })
+
   it('stays on the same cell after a digit, rather than advancing on its own', () => {
     // This is the bug report this test guards against: the selection used to
     // auto-advance to the next cell after every digit, which read as the

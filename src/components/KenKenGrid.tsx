@@ -85,14 +85,25 @@ export function KenKenGrid({ puzzle, onSubmit, disabled, resetKey }: Props) {
           const cage = puzzle.cages[cageAt(r, c)!]
           const isClueCell = clueCells.current.has(`${r},${c}`)
           const isSelected = selected === i
+          const selR = Math.floor(selected / size)
+          const selC = selected % size
+          // The whole row and column of the selected cell get a faint tint
+          // too — not required to answer "where am I typing," but it reads
+          // the Latin-square constraint (this row, this column) at a glance,
+          // which is the thing that actually makes a KenKen grid legible.
+          const isPeer = !isSelected && (r === selR || c === selC)
           return (
             <button
               key={i}
               type="button"
               disabled={disabled}
               onClick={() => setSelected(i)}
-              className={`relative aspect-square flex items-center justify-center bg-surface text-xl sm:text-2xl font-semibold transition ${
-                isSelected ? 'bg-accent2/20' : ''
+              className={`relative aspect-square flex items-center justify-center text-xl sm:text-2xl font-semibold transition ${
+                isSelected
+                  ? 'bg-accent2 text-ink'
+                  : isPeer
+                    ? 'bg-accent2/15 text-slate-100'
+                    : 'bg-surface text-slate-100'
               }`}
               style={{
                 borderTop: `${thickBorder(r, c, -1, 0) ? 2 : 1}px solid ${thickBorder(r, c, -1, 0) ? '#8fa3c7' : '#2a3a5c'}`,
@@ -101,9 +112,14 @@ export function KenKenGrid({ puzzle, onSubmit, disabled, resetKey }: Props) {
                 borderBottom: thickBorder(r, c, 1, 0) ? '2px solid #8fa3c7' : 'none',
               }}
               aria-label={`Row ${r + 1}, column ${c + 1}`}
+              aria-selected={isSelected}
             >
               {isClueCell && (
-                <span className="absolute top-0.5 left-1 text-[10px] text-accent2 font-bold">
+                <span
+                  className={`absolute top-0.5 left-1 text-[10px] font-bold ${
+                    isSelected ? 'text-ink/70' : 'text-accent2'
+                  }`}
+                >
                   {cage.target}
                   {OP_LABEL[cage.op]}
                 </span>
