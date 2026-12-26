@@ -12,6 +12,7 @@ import {
   shareOrDownload,
   storageHealth,
 } from '../lib/backup'
+import { forceUpdate } from '../lib/update'
 import {
   formatDuration,
   levelDistribution,
@@ -245,7 +246,30 @@ export function Parent({ override, onBack, title = 'Progress' }: Props) {
       </Panel>
 
       {!readOnly && <BackupPanel save={save} />}
+      {!readOnly && <UpdatePanel />}
     </div>
+  )
+}
+
+function UpdatePanel() {
+  const [working, setWorking] = useState(false)
+  return (
+    <Panel
+      title="App version"
+      hint="If the app seems stuck on an older version after a change — a feature missing, something that should be fixed but isn't — this forces a clean reload from the server, bypassing anything cached."
+    >
+      <button
+        className="btn px-4 py-3 bg-card border border-edge disabled:opacity-50"
+        disabled={working}
+        onClick={async () => {
+          setWorking(true)
+          await forceUpdate()
+          // forceUpdate() navigates away; this line only runs if it couldn't.
+        }}
+      >
+        {working ? 'Updating…' : 'Check for the latest version'}
+      </button>
+    </Panel>
   )
 }
 

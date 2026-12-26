@@ -38,7 +38,7 @@ export function DailySetup() {
         <div>
           <div className="font-semibold">KenKen Puzzle</div>
           <div className="text-sm text-muted">
-            One grid a day — level {save.skills.kenken.level} today. It gets tougher as you keep solving it.
+            One grid a day — level {save.skills.kenken?.level ?? 1} today. It gets tougher as you keep solving it.
           </div>
         </div>
       </button>

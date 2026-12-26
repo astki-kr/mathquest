@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SaveState } from '../types'
 import { BACKUP_KEY, STORAGE_KEY, emptySave, isRegression, load, persist, progressOf, rotateBackup } from './save'
-import { clearMirror, readMirror, writeMirror } from './durable'
+import { clearMirror, readMirror, writeMirror, writeMirrorRaw } from './durable'
 import { useStore } from './useStore'
 
 /** A save that looks like real use, so regressions are detectable. */
@@ -100,6 +100,43 @@ describe('the IndexedDB mirror', () => {
 
   it('returns null when there is nothing mirrored', async () => {
     expect(await readMirror()).toBeNull()
+  })
+})
+
+describe('the IndexedDB mirror is always migrated', () => {
+  it('backfills a skill that did not exist when the mirror was written', async () => {
+    // Simulate a mirror written before kenken existed: skills.kenken is
+    // simply absent from the stored JSON, the way a real save from before
+    // that skill shipped would look.
+    const old = progressed(50, 500)
+    const raw = JSON.stringify(old)
+    const stripped = JSON.parse(raw)
+    delete stripped.skills.kenken
+    await writeMirrorRaw(JSON.stringify(stripped))
+
+    const mirror = await readMirror()
+    expect(mirror).not.toBeNull()
+    // This is the actual bug: before the fix, this was undefined, and
+    // `save.skills.kenken.level` anywhere in the app would throw and blank
+    // the screen the moment this mirror got adopted.
+    expect(mirror!.skills.kenken).toBeDefined()
+    expect(mirror!.skills.kenken.level).toBe(1)
+  })
+
+  it('never lets the daily screen crash from an un-migrated mirror reaching the store', async () => {
+    const old = progressed(50, 500)
+    const stripped = JSON.parse(JSON.stringify(old))
+    delete stripped.skills.kenken
+    await writeMirrorRaw(JSON.stringify(stripped))
+
+    localStorage.clear() // forces hydrate() to adopt the mirror wholesale
+    const r = load()
+    expect(r.status).toBe('new')
+    useStore.setState({ save: r.save, loadStatus: r.status, hydrated: false })
+    await useStore.getState().hydrate()
+
+    // The access pattern DailySetup.tsx actually uses.
+    expect(() => useStore.getState().save.skills.kenken.level).not.toThrow()
   })
 })
 

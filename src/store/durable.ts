@@ -1,4 +1,5 @@
 import type { SaveState } from '../types'
+import { migrate } from './save'
 
 /**
  * IndexedDB mirror of the save.
@@ -49,12 +50,19 @@ async function withStore<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore
   }
 }
 
-/** Returns null when there is no mirror, or it cannot be read. */
+/**
+ * Returns null when there is no mirror, or it cannot be read.
+ *
+ * Always migrated, same as the localStorage read path — a mirror written
+ * before a skill existed (e.g. kenken) would otherwise come back missing
+ * that key entirely, and `save.skills.kenken.level` anywhere in the app would
+ * throw and blank the screen the moment that mirror got adopted.
+ */
 export async function readMirror(): Promise<SaveState | null> {
   try {
     const raw = await withStore<string | undefined>('readonly', (s) => s.get(SAVE_KEY))
     if (!raw) return null
-    return JSON.parse(raw) as SaveState
+    return migrate(JSON.parse(raw))
   } catch {
     return null
   }
@@ -70,6 +78,16 @@ export async function writeMirror(save: SaveState): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+/**
+ * Write a raw, unparsed string to the mirror slot — exists for tests that
+ * need to simulate a mirror written before migrate() existed or before a
+ * skill shipped, which a type-checked `writeMirror(save: SaveState)` call
+ * cannot represent.
+ */
+export async function writeMirrorRaw(raw: string): Promise<void> {
+  await withStore('readwrite', (s) => s.put(raw, SAVE_KEY))
 }
 
 export async function clearMirror(): Promise<void> {

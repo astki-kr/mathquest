@@ -549,3 +549,11 @@ describe('Daily Challenge: KenKen Puzzle option', () => {
     }
   })
 })
+
+describe('force-update button', () => {
+  it('is reachable from the parent view', () => {
+    render(<App />)
+    fireEvent.click(screen.getByText('Parent view'))
+    expect(screen.getByText('Check for the latest version')).toBeTruthy()
+  })
+})
