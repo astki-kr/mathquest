@@ -156,13 +156,25 @@ Response time is recorded silently and used **only** for promotion, never for
 demotion — slow-and-correct is never punished. There is no visible timer;
 visible timers create anxiety and push guessing.
 
-### Addition & Subtraction now reaches 99,999
+### Addition & Subtraction now starts at 3-digit, up to 99,999
 
-The top of this ladder was capped around 4 digits, which this learner had
-outgrown. Levels 8–10 now scale up through 4-digit missing-addend problems and
-4-digit three-number chains to a genuine 5-digit ceiling — the headline level
-10 question now draws its main number from 10,000–99,999. The earlier levels
-are untouched; this only raises where the ladder tops out.
+Both ends of this ladder were too easy for this learner: the floor opened at
+"within 20" and the ceiling capped around 4 digits. The whole ladder is
+rebuilt — level 1 now starts at 3-digit addition (no carry), ramping through
+3-digit with a forced carry (level 2) and a forced borrow (level 3), then
+4-digit (4–7) to a genuine 5-digit ceiling (8–10, up to 99,999 by level 10).
+
+Two correctness things worth recording, since they only showed up once numbers
+grew past 2 digits:
+
+- The explanation used to say "Tens: ... Ones: ..." — accurate for a 2-digit
+  number, but mislabelled for anything bigger (what it actually shows is
+  "everything but the last digit" plus "the last digit," which sums correctly
+  at any size — the wording just hadn't caught up). Relabelled to match what
+  is actually being shown.
+- The subtraction hint always said "count up from b to a," sound advice for a
+  gap of a few, bad advice once the gap is in the thousands. It now switches
+  to column-subtraction-with-borrowing once either number reaches 1,000.
 
 ### Daily Challenge opens on series, guaranteed
 
