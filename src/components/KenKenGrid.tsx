@@ -38,6 +38,12 @@ export function KenKenGrid({ puzzle, onSubmit, disabled, resetKey }: Props) {
   const [selected, setSelected] = useState(0)
   const cageIndex = useRef(cageOf(size, puzzle))
   const clueCells = useRef(new Set(puzzle.cages.map((c) => clueCellOf(c.cells))))
+  // setDigit reads through this rather than the `selected` state variable
+  // directly, so it is never a stale closure when called from the keyboard
+  // handler below (which only resubscribes on disabled/size, not on every
+  // selection change).
+  const selectedRef = useRef(selected)
+  selectedRef.current = selected
 
   useEffect(() => {
     setValues(new Array(size * size).fill(''))
@@ -58,11 +64,12 @@ export function KenKenGrid({ puzzle, onSubmit, disabled, resetKey }: Props) {
 
   const setDigit = (digit: string) => {
     if (disabled) return
+    const i = selectedRef.current
     setValues((v) => {
       const next = [...v]
       // Tapping the same digit again on a filled cell clears it — a quick
       // undo without reaching for the eraser.
-      next[selected] = v[selected] === digit && digit !== '' ? '' : digit
+      next[i] = v[i] === digit && digit !== '' ? '' : digit
       return next
     })
     // The selection stays put after a tap — it moves only when a cell is
@@ -70,6 +77,41 @@ export function KenKenGrid({ puzzle, onSubmit, disabled, resetKey }: Props) {
     // the next cell after every digit, which read as the app moving by
     // itself; this is the behaviour the other KenKen already got right.
   }
+
+  // Arrow keys move the selection, digits fill the selected cell, Backspace
+  // clears it — the other KenKen already supports all of this; this one had
+  // no keyboard handling at all. Useful on a desktop or an iPad with an
+  // external keyboard; the on-screen pad covers touch either way.
+  useEffect(() => {
+    if (disabled) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      const r = Math.floor(selectedRef.current / size)
+      const c = selectedRef.current % size
+      if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        setSelected(Math.max(0, r - 1) * size + c)
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        setSelected(Math.min(size - 1, r + 1) * size + c)
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault()
+        setSelected(r * size + Math.max(0, c - 1))
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault()
+        setSelected(r * size + Math.min(size - 1, c + 1))
+      } else if (e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault()
+        setDigit('')
+      } else if (/^[1-9]$/.test(e.key) && Number(e.key) <= size) {
+        e.preventDefault()
+        setDigit(e.key)
+      }
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [disabled, size])
 
   const complete = values.every((v) => v !== '')
 

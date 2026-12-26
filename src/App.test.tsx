@@ -481,6 +481,39 @@ describe('KenKen grid interaction', () => {
     expect(screen.getByTestId('kenken-cell-0-1').textContent).toBe('')
   })
 
+  it('accepts arrow keys to move the selection, and digit keys to fill it', () => {
+    // The other KenKen supports a full keyboard model (arrows move, digits
+    // fill, Backspace clears); this one had none at all.
+    const q = startKenKen()
+    const size = q.grid!.size
+    if (size < 2) return // guard for a degenerate 1x1 config, never actually used
+
+    fireEvent.click(screen.getByLabelText('Row 1, column 1'))
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    fireEvent.keyDown(window, { key: '3' })
+    expect(screen.getByTestId('kenken-cell-0-1').textContent).toBe('3')
+    expect(screen.getByTestId('kenken-cell-0-0').textContent).toBe('')
+
+    fireEvent.keyDown(window, { key: 'ArrowDown' })
+    fireEvent.keyDown(window, { key: '2' })
+    expect(screen.getByTestId('kenken-cell-1-1').textContent).toBe('2')
+
+    fireEvent.keyDown(window, { key: 'Backspace' })
+    expect(screen.getByTestId('kenken-cell-1-1').textContent).toBe('')
+  })
+
+  it('clamps arrow-key movement at the grid edges rather than wrapping', () => {
+    const q = startKenKen()
+    const size = q.grid!.size
+    fireEvent.click(screen.getByLabelText('Row 1, column 1'))
+    fireEvent.keyDown(window, { key: 'ArrowUp' })
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    fireEvent.keyDown(window, { key: '1' })
+    // Still at (0,0) — clamped, not wrapped to the far edge.
+    expect(screen.getByTestId('kenken-cell-0-0').textContent).toBe('1')
+    void size
+  })
+
   it('clears a cell when the same digit is tapped again', () => {
     startKenKen()
     fireEvent.click(screen.getByLabelText('Row 1, column 1'))
