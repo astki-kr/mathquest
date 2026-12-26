@@ -434,11 +434,36 @@ describe('KenKen grid interaction', () => {
     const wrong = solution[1] + solution[0] + solution.slice(2)
     fillGrid(wrong, size)
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
-    fillGrid(wrong, size)
+    // The grid keeps what was typed after a miss (tested elsewhere), so the
+    // second attempt re-checks the same values without re-filling — tapping
+    // the same digit again on a filled cell toggles it off, so re-filling
+    // here would wrongly empty the grid rather than leave it as it was.
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
 
     expect(useStore.getState().phase).toBe('explain')
     expect(screen.getByText("Let's work it through.")).toBeTruthy()
+  })
+
+  it('stays on the same cell after a digit, rather than advancing on its own', () => {
+    // This is the bug report this test guards against: the selection used to
+    // auto-advance to the next cell after every digit, which read as the
+    // grid moving by itself. The reference implementation (public/kenken)
+    // never does this — the cursor only moves when a cell is tapped.
+    startKenKen()
+    fireEvent.click(screen.getByLabelText('Row 1, column 1'))
+    fireEvent.click(screen.getByRole('button', { name: '1' }))
+    fireEvent.click(screen.getByRole('button', { name: '2' }))
+    expect(screen.getByTestId('kenken-cell-0-0').textContent).toBe('2')
+    expect(screen.getByTestId('kenken-cell-0-1').textContent).toBe('')
+  })
+
+  it('clears a cell when the same digit is tapped again', () => {
+    startKenKen()
+    fireEvent.click(screen.getByLabelText('Row 1, column 1'))
+    fireEvent.click(screen.getByRole('button', { name: '1' }))
+    expect(screen.getByTestId('kenken-cell-0-0').textContent).toBe('1')
+    fireEvent.click(screen.getByRole('button', { name: '1' }))
+    expect(screen.getByTestId('kenken-cell-0-0').textContent).toBe('')
   })
 
   it('starts a fresh, empty grid for the next question', () => {

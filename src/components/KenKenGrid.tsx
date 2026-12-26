@@ -60,10 +60,15 @@ export function KenKenGrid({ puzzle, onSubmit, disabled, resetKey }: Props) {
     if (disabled) return
     setValues((v) => {
       const next = [...v]
-      next[selected] = digit
+      // Tapping the same digit again on a filled cell clears it — a quick
+      // undo without reaching for the eraser.
+      next[selected] = v[selected] === digit && digit !== '' ? '' : digit
       return next
     })
-    setSelected((i) => Math.min(size * size - 1, i + 1))
+    // The selection stays put after a tap — it moves only when a cell is
+    // tapped, never on its own. Auto-advancing used to jump the cursor to
+    // the next cell after every digit, which read as the app moving by
+    // itself; this is the behaviour the other KenKen already got right.
   }
 
   const complete = values.every((v) => v !== '')
