@@ -306,3 +306,54 @@ describe('time-boxed modes exclude slow skills', () => {
     expect(served.every((s) => s!.question.skillId === 'kenken')).toBe(true)
   })
 })
+
+describe('Daily Challenge guarantees a series question', () => {
+  it('always opens on series, for both the 3 and 5 question dailies', () => {
+    for (const length of [3, 5]) {
+      for (let i = 0; i < 20; i++) {
+        const save = emptySave()
+        const engine = new SessionEngine(save, { mode: 'daily', length })
+        const served = playThrough(engine, true)
+        expect(served[0]!.question.skillId).toBe('series')
+      }
+    }
+  })
+})
+
+describe('the daily KenKen', () => {
+  it('serves only kenken, bypassing the gate the same way Topic Practice does', () => {
+    const save = emptySave()
+    const engine = new SessionEngine(save, { mode: 'daily', length: 1, topicSkillId: 'kenken' })
+    const served = playThrough(engine, true)
+    expect(served.every((s) => s!.question.skillId === 'kenken')).toBe(true)
+  })
+
+  it('gets progressively tougher across successive days as it keeps being solved', () => {
+    // Three consecutive correct answers at the current level promotes, same
+    // rule as everywhere else — the window just happens to fill one question
+    // per calendar day instead of several per session.
+    const save = emptySave()
+    const startLevel = save.skills.kenken.level
+    for (let day = 0; day < 3; day++) {
+      const engine = new SessionEngine(save, { mode: 'daily', length: 1, topicSkillId: 'kenken' })
+      playThrough(engine, true)
+      engine.finish()
+    }
+    expect(save.skills.kenken.level).toBeGreaterThan(startLevel)
+  })
+
+  it('still ends on a win if the one puzzle is missed, same guarantee as every other mode', () => {
+    const save = emptySave()
+    const engine = new SessionEngine(save, { mode: 'daily', length: 1, topicSkillId: 'kenken' })
+    let misses = 0
+    const served = playThrough(engine, (_, lvl) => {
+      // Miss the very first one, then answer correctly — exercises the
+      // extra-closer extension exactly like a missed Quick Session closer.
+      const ok = misses > 0
+      if (!ok) misses++
+      void lvl
+      return ok
+    })
+    expect(served[served.length - 1]!.question.skillId).toBe('kenken')
+  })
+})

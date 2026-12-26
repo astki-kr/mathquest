@@ -156,6 +156,25 @@ Response time is recorded silently and used **only** for promotion, never for
 demotion — slow-and-correct is never punished. There is no visible timer;
 visible timers create anxiety and push guessing.
 
+### Addition & Subtraction now reaches 99,999
+
+The top of this ladder was capped around 4 digits, which this learner had
+outgrown. Levels 8–10 now scale up through 4-digit missing-addend problems and
+4-digit three-number chains to a genuine 5-digit ceiling — the headline level
+10 question now draws its main number from 10,000–99,999. The earlier levels
+are untouched; this only raises where the ladder tops out.
+
+### Daily Challenge opens on series, guaranteed
+
+Series & Patterns is this learner's clearest confidence anchor, and the spec
+already says a Daily Challenge should open on "a series or arithmetic
+question" rather than a weak-area one — but the original opener just picked
+*some* non-weak skill by rotation, with no guarantee series itself was the one
+chosen. It now always is: the first question of every Daily Challenge (3 or 5,
+not the KenKen one) is series, specifically. Everything downstream — XP,
+accuracy tracking, the stretch-bonus rule — treats it exactly like an ordinary
+confidence question; the only difference is which skill got picked.
+
 ### The German layer
 
 Every fifth question is served in German, using only vocabulary already
@@ -176,7 +195,20 @@ same way a topic is chosen, so it is exempt here too.
 **KenKen** is the grid-based arithmetic logic puzzle: fill an *n*×*n* grid so
 every row and column contains each number from 1 to *n* exactly once (a mini
 Sudoku), and the numbers in each boxed "cage" combine — using the shown
-operation — to the cage's target.
+operation — to the cage's target. The ladder's floor is **4×4** — a 3×3 proved
+too easy for this learner, so levels 1–6 now ramp through cage size and every
+operation at that one grid size before it grows to 5×5 at level 7 and 6×6 at
+level 10, rather than spending three levels on a size that was never the
+challenge.
+
+**The daily KenKen.** A third option on the Daily Challenge screen, alongside
+3 and 5 questions: one KenKen puzzle a day. It gets progressively tougher
+*because* nothing special had to be built for that — KenKen's level already
+persists across every session exactly like every other skill, and its rolling
+"last 8 answers" window already spans across days rather than resetting each
+time, so three correct days running promotes it the normal way. A missed daily
+puzzle still gets the same guarantee as everywhere else: it does not just end
+there, easier follow-up puzzles are served until it ends on a win.
 
 - **Generation is exact, not searched for.** A valid solved grid is built
   directly from a cyclic Latin square (valid by construction; permuting its

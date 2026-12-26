@@ -456,3 +456,47 @@ describe('KenKen grid interaction', () => {
     }
   })
 })
+
+describe('Daily Challenge: KenKen Puzzle option', () => {
+  it('shows a KenKen Puzzle card alongside 3 and 5', () => {
+    render(<App />)
+    fireEvent.click(screen.getByText('Daily Challenge'))
+    expect(screen.getByText('KenKen Puzzle')).toBeTruthy()
+  })
+
+  it('plays through a daily KenKen and counts toward the streak', () => {
+    render(<App />)
+    fireEvent.click(screen.getByText('Daily Challenge'))
+    fireEvent.click(screen.getByText('KenKen Puzzle'))
+
+    expect(useStore.getState().served!.question.skillId).toBe('kenken')
+    if (useStore.getState().phase === 'glossary') fireEvent.click(screen.getByText('Got it'))
+
+    const q = useStore.getState().served!.question
+    const size = q.grid!.size
+    const solution = String(q.answer)
+    for (let i = 0; i < size * size; i++) {
+      const r = Math.floor(i / size)
+      const c = i % size
+      fireEvent.click(screen.getByLabelText(`Row ${r + 1}, column ${c + 1}`))
+      fireEvent.click(screen.getByRole('button', { name: solution[i] }))
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Next$/ }))
+
+    expect(useStore.getState().screen).toBe('summary')
+    expect(useStore.getState().streakCounted).toBe(true)
+    expect(useStore.getState().save.streak.current).toBe(1)
+  })
+
+  it('opens every ordinary daily (3 or 5) on a series question', () => {
+    for (const label of ['3', '5']) {
+      resetStore()
+      render(<App />)
+      fireEvent.click(screen.getByText('Daily Challenge'))
+      fireEvent.click(screen.getByText(label))
+      expect(useStore.getState().served!.question.skillId).toBe('series')
+      cleanup()
+    }
+  })
+})

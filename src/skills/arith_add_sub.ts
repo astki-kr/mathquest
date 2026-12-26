@@ -9,9 +9,9 @@ export const ladder = [
   '2-digit − 2-digit, with borrow',
   '3-digit addition',
   '3-digit subtraction',
-  'Missing addend',
+  'Missing addend, up to 4-digit',
   'Three numbers, mixed signs',
-  '4-digit and order of operations',
+  '5-digit, up to 99,999, with order of operations',
 ]
 
 const VOCAB_ADD = ['plus / minus', 'die Summe']
@@ -86,8 +86,11 @@ export function generate(level: number, rng: RNG): Question {
       return sub(rng.int(b + 40, 990), b, 'sub_3x3')
     }
     case 8: {
-      const total = rng.int(60, 480)
-      const known = rng.int(20, total - 15)
+      // Scaled to 4-digit totals — the earlier levels already prove the
+      // addend/subtrahend relationship at smaller sizes; this level is where
+      // that same idea gets tested at a size worth taking seriously.
+      const total = rng.int(400, 9999)
+      const known = rng.int(80, total - 60)
       const plus = rng.bool()
       return mkQuestion(
         {
@@ -109,9 +112,9 @@ export function generate(level: number, rng: RNG): Question {
       )
     }
     case 9: {
-      const a = rng.int(40, 250)
-      const b = rng.int(20, 150)
-      const c = rng.int(10, 90)
+      const a = rng.int(400, 4000)
+      const b = rng.int(200, 2000)
+      const c = rng.int(100, 900)
       const answer = a + b - c
       return mkQuestion(
         {
@@ -129,8 +132,9 @@ export function generate(level: number, rng: RNG): Question {
       )
     }
     default: {
-      const a = rng.int(1200, 8800)
-      const b = rng.int(150, 900)
+      // The headline number: a genuine 5-digit value, up to 99,999.
+      const a = rng.int(10000, 99999)
+      const b = rng.int(1000, 9000)
       const c = rng.int(2, 9)
       const d = rng.int(2, 9)
       const answer = a - b + c * d

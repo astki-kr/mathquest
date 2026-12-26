@@ -15,12 +15,15 @@ export interface LevelConfig {
  * neither operation has an unambiguous value for three-or-more cells.
  */
 export const LEVEL_CONFIG: LevelConfig[] = [
-  { size: 3, maxCageSize: 2, ops: ['+'], givenChance: 0.3 },
-  { size: 3, maxCageSize: 2, ops: ['+', '-'], givenChance: 0.2 },
-  { size: 3, maxCageSize: 2, ops: ['+', '-', '×'], givenChance: 0.1 },
-  { size: 4, maxCageSize: 2, ops: ['+', '-'], givenChance: 0.15 },
+  // Floor raised to 4x4 (a 3x3 was too easy for this learner) — six levels
+  // now share that grid size, ramping through cage size and operations before
+  // the grid itself grows, so the extra floor room is not wasted repetition.
+  { size: 4, maxCageSize: 2, ops: ['+'], givenChance: 0.3 },
+  { size: 4, maxCageSize: 2, ops: ['+', '-'], givenChance: 0.22 },
+  { size: 4, maxCageSize: 2, ops: ['+', '-', '×'], givenChance: 0.15 },
   { size: 4, maxCageSize: 3, ops: ['+', '-', '×'], givenChance: 0.1 },
-  { size: 4, maxCageSize: 3, ops: ['+', '-', '×', '÷'], givenChance: 0.05 },
+  { size: 4, maxCageSize: 3, ops: ['+', '-', '×', '÷'], givenChance: 0.07 },
+  { size: 4, maxCageSize: 3, ops: ['+', '-', '×', '÷'], givenChance: 0.04 },
   { size: 5, maxCageSize: 3, ops: ['+', '-', '×'], givenChance: 0.08 },
   { size: 5, maxCageSize: 3, ops: ['+', '-', '×', '÷'], givenChance: 0.05 },
   { size: 5, maxCageSize: 4, ops: ['+', '-', '×', '÷'], givenChance: 0.03 },

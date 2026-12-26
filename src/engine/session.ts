@@ -13,7 +13,15 @@ import { advanceReview, dueReviews, reviewLevel, scheduleReview } from './srs'
 import { GERMAN_EVERY, MAX_NEW_TERMS_PER_DAY, VOCAB_BY_DE } from '../i18n/vocab'
 import { clamp, isoDate } from '../lib/util'
 
-export type Bucket = 'confidence' | 'due' | 'stretch' | 'strength' | 'recovery' | 'closer'
+export type Bucket =
+  | 'confidence'
+  | 'due'
+  | 'stretch'
+  | 'strength'
+  | 'recovery'
+  | 'closer'
+  /** Daily Challenge's guaranteed opener: always series, a liked confidence anchor. */
+  | 'series_opener'
 
 export interface SessionConfig {
   mode: Mode
@@ -138,7 +146,11 @@ export class SessionEngine {
   }
 
   private availableSkills(): string[] {
-    if (this.config.mode === 'topic' && this.config.topicSkillId) return [this.config.topicSkillId]
+    // A single-skill Daily Challenge (the "daily KenKen") is chosen just as
+    // deliberately as a topic, so it gets the same bypass.
+    if (this.config.topicSkillId && (this.config.mode === 'topic' || this.config.mode === 'daily')) {
+      return [this.config.topicSkillId]
+    }
     // Puzzle Mode is opened deliberately, the same way a topic is chosen — so
     // deduction is exempt from the gate here too, not just in Topic Practice.
     if (this.config.mode === 'puzzle') return PUZZLE_SKILLS
@@ -164,10 +176,22 @@ export class SessionEngine {
       return p
     }
     if (mode === 'daily') {
-      // Opens on a confidence question, never a weak-area word problem, and
+      if (this.config.topicSkillId) {
+        // A single-skill daily (currently: KenKen). The skill's own level
+        // persists across days exactly like everywhere else, so solving it
+        // correctly over successive days promotes it the normal way — this
+        // is what makes "the daily puzzle" progressively tougher, with no
+        // special-cased logic of its own.
+        if (length === 0) return []
+        const p: Bucket[] = new Array(length).fill('confidence')
+        p[length - 1] = 'closer'
+        return p
+      }
+      // Opens on a guaranteed series question — never a weak-area word
+      // problem, and a liked confidence anchor to start the day on — and
       // always closes at a mastered level.
-      if (length <= 3) return ['confidence', 'due', 'closer']
-      return ['confidence', 'stretch', 'due', 'confidence', 'closer']
+      if (length <= 3) return ['series_opener', 'due', 'closer']
+      return ['series_opener', 'stretch', 'due', 'confidence', 'closer']
     }
     if (mode === 'puzzle') {
       if (length === 0) return [] // endless
@@ -349,6 +373,15 @@ export class SessionEngine {
         this.stretchBudget--
         const skillId = this.pickSkill({ excludeWeak: true, maxLevel: 9 })
         return this.serve(skillId, clamp(this.state(skillId).level + 1, 1, 10), 'stretch')
+      }
+      case 'series_opener': {
+        const st = this.state('series')
+        const level = this.floorMode ? masteredLevel(st) : clamp(st.level - this.confidenceOffset(), 1, 10)
+        // Reported as 'confidence' downstream — accuracy tracking, stretch
+        // -bonus XP and the rest all key off the bucket label, and this
+        // differs from an ordinary confidence question only in which skill
+        // was picked, not in how it should be scored or steered.
+        return this.serve('series', level, 'confidence')
       }
       case 'strength': {
         // Puzzle Mode's two likeable anchors are series and kenken — the

@@ -3,12 +3,12 @@ import { flatten, generatePuzzle } from './kenkenGrid'
 import { lv, mkQuestion } from './helpers'
 
 export const ladder = [
-  '3×3, addition only',
-  '3×3, addition and subtraction',
-  '3×3, with multiplication',
+  '4×4, addition only',
   '4×4, addition and subtraction',
   '4×4, with multiplication',
+  '4×4, bigger cages',
   '4×4, all four operations',
+  '4×4, fewer givens',
   '5×5, up to multiplication',
   '5×5, all four operations',
   '5×5, larger cages',

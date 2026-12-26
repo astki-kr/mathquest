@@ -29,6 +29,19 @@ export function DailySetup() {
           </button>
         ))}
       </div>
+
+      <button
+        className="card p-5 w-full flex items-center gap-4 text-left active:scale-[0.99] transition"
+        onClick={() => startSession('daily', 1, 'kenken')}
+      >
+        <span className="text-4xl">🧩</span>
+        <div>
+          <div className="font-semibold">KenKen Puzzle</div>
+          <div className="text-sm text-muted">
+            One grid a day — level {save.skills.kenken.level} today. It gets tougher as you keep solving it.
+          </div>
+        </div>
+      </button>
     </div>
   )
 }
