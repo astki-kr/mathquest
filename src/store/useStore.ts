@@ -19,6 +19,8 @@ export type Screen =
   | 'home'
   | 'daily-setup'
   | 'skills'
+  | 'puzzle-setup'
+  | 'kenken-setup'
   | 'question'
   | 'summary'
   | 'vocab'
@@ -57,7 +59,7 @@ interface AppState {
   storageBroken: boolean
 
   go: (screen: Screen) => void
-  startSession: (mode: Mode, length: number, topicSkillId?: string) => void
+  startSession: (mode: Mode, length: number, topicSkillId?: string, pinnedLevel?: number) => void
   acknowledgeGlossary: () => void
   showClue: () => void
   answer: (value: string) => void
@@ -111,9 +113,9 @@ export const useStore = create<AppState>((set, get) => ({
 
   go: (screen) => set({ screen }),
 
-  startSession: (mode, length, topicSkillId) => {
+  startSession: (mode, length, topicSkillId, pinnedLevel) => {
     const save = get().save
-    const engine = new SessionEngine(save, { mode, length, topicSkillId })
+    const engine = new SessionEngine(save, { mode, length, topicSkillId, pinnedLevel })
     set({ engine, summary: null, freshMilestones: [], levelUp: null, lastXp: 0 })
     const served = engine.next()
     if (!served) return

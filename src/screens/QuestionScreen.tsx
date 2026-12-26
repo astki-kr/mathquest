@@ -82,7 +82,11 @@ export function QuestionScreen() {
   const answering = phase === 'asking' || phase === 'hint'
   const total = engine?.plannedLength ?? 0
   const isTopic = engine?.config.mode === 'topic'
-  const skillLevel = save.skills[q.skillId]?.level ?? q.level
+  // A pinned level (a free-play size choice, e.g. "give me a 6x6 KenKen")
+  // should show as itself here, not the learner's stored adaptive level for
+  // that skill — those can genuinely differ, and showing the wrong one would
+  // read as "why does it say level 2 when I picked the hard grid?"
+  const skillLevel = engine?.config.pinnedLevel ?? save.skills[q.skillId]?.level ?? q.level
 
   const submit = (v: string) => {
     if (!v.trim()) return

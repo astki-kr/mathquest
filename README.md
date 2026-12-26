@@ -198,11 +198,33 @@ not maths.
 ### Puzzle Mode and KenKen
 
 A fourth entry point alongside Daily Challenge, Quick Session and Topic
-Practice, for a learner who specifically likes number-pattern and logic
-puzzles: `series`, `deduction` and a new skill, `kenken`, interleaved — nothing
-else. Deduction is normally gated out of auto-composed sessions until three
-other skills reach level 4 (spec §8); Puzzle Mode is opened deliberately, the
-same way a topic is chosen, so it is exempt here too.
+Practice. Tapping it opens a choice of two, not one fixed mix:
+
+- **Series & Logic** — `series` and `deduction`, interleaved. Deduction is
+  normally gated out of auto-composed sessions until three other skills reach
+  level 4 (spec §8); this mode is opened deliberately, the same way a topic
+  is chosen, so it is exempt here too.
+- **KenKen** — a size-picker (4×4 / 5×5 / 6×6), then an endless session of
+  nothing but KenKen at that size. No series, no deduction mixed in, and no
+  adaptive level driving the difficulty — the point is choosing exactly what
+  to solve.
+
+These used to be one interleaved three-skill mix. Splitting them was a direct
+request: a learner who wants KenKen does not also want two unrelated skills
+showing up uninvited, and "pick a size and go" is a different, simpler
+interaction than the adaptive ladder's "serve me something near my level."
+
+**How the size-picker bypasses levels without a second engine.** A chosen
+size maps to the hardest level at that grid size (`LEVEL_FOR_SIZE`, e.g. 6×6
+→ level 10) and is served via `pinnedLevel` — every question sits at exactly
+that level throughout, no "at or just below current level" steering, no
+stretch variation mixed in. This reuses Topic Practice's existing machinery
+rather than needing a parallel one, and the adaptive engine's own
+frontier-probe rule (§4.2 above) already makes it safe without any special
+-casing: a pinned level *below* the stored one is confidence work and cannot
+move the stored level either way; one *at or above* it is a genuine probe and
+can promote normally — succeeding at a harder size chosen on purpose is real
+progress, not something to suppress.
 
 **KenKen** is the grid-based arithmetic logic puzzle: fill an *n*×*n* grid so
 every row and column contains each number from 1 to *n* exactly once (a mini

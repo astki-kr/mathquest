@@ -35,6 +35,18 @@ export function configFor(level: number): LevelConfig {
 }
 
 /**
+ * For a free-play size choice ("give me a 5x5"), rather than the adaptive
+ * engine's own level pacing: the hardest level at that grid size, so picking
+ * a size gets its fullest version (every operation, fewest free givens) —
+ * the gentler variants at that size already exist within the normal ladder.
+ */
+export const LEVEL_FOR_SIZE: Record<number, number> = { 4: 6, 5: 9, 6: 10 }
+
+export function sizesAvailable(): number[] {
+  return [...new Set(LEVEL_CONFIG.map((c) => c.size))]
+}
+
+/**
  * A valid filled grid, built directly rather than searched for: a cyclic
  * Latin square is valid by construction, and permuting its rows, columns and
  * symbols preserves that — so generation needs no backtracking at all.

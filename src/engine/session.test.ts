@@ -219,12 +219,15 @@ describe('session summary', () => {
 })
 
 describe('Puzzle Mode', () => {
-  it('serves only series, deduction and kenken, bypassing the weak-skill gate for deduction', () => {
+  it('serves only series and deduction — kenken has its own size-pick flow, not this one', () => {
     for (let i = 0; i < 20; i++) {
       const save = emptySave()
       const engine = new SessionEngine(save, { mode: 'puzzle', length: 10 })
       const served = playThrough(engine, true)
-      for (const s of served) expect(['series', 'deduction', 'kenken']).toContain(s!.question.skillId)
+      for (const s of served) {
+        expect(['series', 'deduction']).toContain(s!.question.skillId)
+        expect(s!.question.skillId).not.toBe('kenken')
+      }
     }
   })
 
@@ -238,13 +241,27 @@ describe('Puzzle Mode', () => {
     }
   })
 
-  it('never serves two consecutive questions from the same skill', () => {
-    for (let i = 0; i < 20; i++) {
+  it('only ever repeats series back-to-back, never deduction, and never at either end', () => {
+    // With only two skills here and deduction barred from the opener/closer
+    // /stretch positions (it needs scaffolding, not a cold open or a stretch
+    // question), there are exactly two spots where the pool can collapse to
+    // a single safe skill right next to itself: right after the opener (if
+    // "stretch" lands in slot 1) and right before the closer. In both cases
+    // the only skill that could legally sit there is series, so an
+    // occasional series-series repeat there is accepted rather than ever
+    // reaching for deduction. The guardrail this protects — never open or
+    // close on the weak skill — holds absolutely; "never repeat" yields to it
+    // in these two narrow spots and nowhere else.
+    for (let i = 0; i < 30; i++) {
       const save = emptySave()
       const engine = new SessionEngine(save, { mode: 'puzzle', length: 10 })
       const served = playThrough(engine, true)
+      expect(served[0]!.question.skillId).not.toBe('deduction')
+      expect(served[served.length - 1]!.question.skillId).not.toBe('deduction')
       for (let j = 1; j < served.length; j++) {
-        expect(served[j]!.question.skillId).not.toBe(served[j - 1]!.question.skillId)
+        if (served[j]!.question.skillId === served[j - 1]!.question.skillId) {
+          expect(served[j]!.question.skillId, `repeat at position ${j}`).toBe('series')
+        }
       }
     }
   })
@@ -271,12 +288,12 @@ describe('time-boxed modes exclude slow skills', () => {
     }
   })
 
-  it('never serves kenken for recovery, even in Puzzle Mode', () => {
+  it('never serves kenken for recovery', () => {
     // Two misses in a row anywhere trigger recovery — assert it always lands
-    // on something fast (series), never the one skill that takes real time.
+    // on something fast (arithmetic), never the one skill that takes real time.
     for (let i = 0; i < 15; i++) {
       const save = emptySave()
-      const engine = new SessionEngine(save, { mode: 'puzzle', length: 10 })
+      const engine = new SessionEngine(save, { mode: 'quick', length: 12 })
       let misses = 0
       let guard = 0
       for (;;) {
@@ -355,5 +372,59 @@ describe('the daily KenKen', () => {
       return ok
     })
     expect(served[served.length - 1]!.question.skillId).toBe('kenken')
+  })
+})
+
+describe('pinned level (free-play size choice)', () => {
+  it('serves exactly the pinned level throughout, ignoring the stored adaptive level', () => {
+    const save = emptySave()
+    save.skills.kenken.level = 2
+    save.skills.kenken.highWaterMark = 2
+    const engine = new SessionEngine(save, { mode: 'topic', length: 8, topicSkillId: 'kenken', pinnedLevel: 10 })
+    const served = playThrough(engine, true)
+    for (const s of served) expect(s!.question.level).toBe(10)
+  })
+
+  it('never varies with a stretch bump — every question sits at the same difficulty', () => {
+    const save = emptySave()
+    const engine = new SessionEngine(save, { mode: 'topic', length: 8, topicSkillId: 'kenken', pinnedLevel: 6 })
+    const served = playThrough(engine, true)
+    expect(served.every((s) => s!.bucket !== 'stretch')).toBe(true)
+    expect(served.every((s) => s!.question.level === 6)).toBe(true)
+  })
+
+  it('also holds for an endless pinned session, including skipping the stretch slot', () => {
+    const save = emptySave()
+    const engine = new SessionEngine(save, { mode: 'topic', length: 0, topicSkillId: 'kenken', pinnedLevel: 9 })
+    const served: number[] = []
+    for (let i = 0; i < 15; i++) {
+      const q = engine.next()!
+      served.push(q.question.level)
+      engine.submit({ firstTryCorrect: true, secondTryCorrect: null, hintUsed: false, ms: 3000 })
+    }
+    expect(served.every((level) => level === 9)).toBe(true)
+  })
+
+  it('does not move the stored level when the pinned level sits below it (frontier-probe rule)', () => {
+    const save = emptySave()
+    save.skills.kenken.level = 6
+    save.skills.kenken.highWaterMark = 6
+    const engine = new SessionEngine(save, { mode: 'topic', length: 8, topicSkillId: 'kenken', pinnedLevel: 4 })
+    playThrough(engine, true)
+    // Below the current frontier: these answers are confidence work, not
+    // probes, so they cannot promote OR demote the stored level.
+    expect(save.skills.kenken.level).toBe(6)
+  })
+
+  it('can genuinely promote when the pinned level sits at or above the stored one', () => {
+    const save = emptySave()
+    save.skills.kenken.level = 1
+    save.skills.kenken.highWaterMark = 1
+    const engine = new SessionEngine(save, { mode: 'topic', length: 8, topicSkillId: 'kenken', pinnedLevel: 6 })
+    playThrough(engine, true)
+    // Three correct in a row at or above the stored level promotes, same as
+    // anywhere else in the app — picking a harder size and succeeding is a
+    // genuine demonstration of ability, not something to suppress.
+    expect(save.skills.kenken.level).toBeGreaterThan(1)
   })
 })

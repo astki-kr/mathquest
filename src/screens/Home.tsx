@@ -64,10 +64,10 @@ export function Home() {
         </button>
         <button
           className="btn-ghost w-full flex items-center justify-between"
-          onClick={() => startSession('puzzle', 10)}
+          onClick={() => go('puzzle-setup')}
         >
           <span>Puzzle Mode</span>
-          <span className="text-sm font-medium text-muted">series, logic &amp; KenKen</span>
+          <span className="text-sm font-medium text-muted">series, logic or KenKen</span>
         </button>
       </div>
 

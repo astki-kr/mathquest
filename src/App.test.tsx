@@ -311,9 +311,10 @@ describe('progress survives a bad read', () => {
 })
 
 describe('Puzzle Mode', () => {
-  it('is reachable from the home screen and only serves series, deduction and kenken', () => {
+  it('is reachable from the home screen and only serves series and deduction — kenken has its own flow now', () => {
     render(<App />)
     fireEvent.click(screen.getByText('Puzzle Mode'))
+    fireEvent.click(screen.getByText('Series & Logic'))
     expect(useStore.getState().screen).toBe('question')
 
     let guard = 0
@@ -330,10 +331,17 @@ describe('Puzzle Mode', () => {
     }
 
     expect(useStore.getState().screen).toBe('summary')
-    for (const id of seen) expect(['series', 'deduction', 'kenken']).toContain(id)
+    for (const id of seen) {
+      expect(['series', 'deduction']).toContain(id)
+      expect(id).not.toBe('kenken')
+    }
   })
 
-  it('never serves two consecutive questions from the same puzzle skill', () => {
+  it('only ever repeats series back-to-back, never deduction', () => {
+    // See the matching engine-level test for why an occasional series-series
+    // repeat is accepted (there is no safe non-weak alternative in a
+    // two-skill pool right after the opener or right before the closer),
+    // while deduction must never repeat, open, or close.
     render(<App />)
     act(() => useStore.getState().startSession('puzzle', 10))
     let last: string | null = null
@@ -344,7 +352,7 @@ describe('Puzzle Mode', () => {
         continue
       }
       const current = useStore.getState().served!.question.skillId
-      expect(current).not.toBe(last)
+      if (current === last) expect(current).toBe('series')
       last = current
       answerCorrectly()
       const next = screen.queryByRole('button', { name: /^Next$|Try it in English/ })
@@ -352,25 +360,27 @@ describe('Puzzle Mode', () => {
     }
   })
 
-  it('opens and closes on series or kenken, never on deduction', () => {
+  it('opens and closes on series, never on deduction', () => {
     for (let i = 0; i < 10; i++) {
-      localStorage.clear()
-      useStore.setState({ save: emptySave() })
+      resetStore()
       render(<App />)
       act(() => useStore.getState().startSession('puzzle', 10))
       const opener = useStore.getState().served!.question.skillId
       expect(opener).not.toBe('deduction')
 
       let guard = 0
+      let closer: string | null = null
       while (useStore.getState().screen === 'question' && guard++ < 60) {
         if (useStore.getState().phase === 'glossary') {
           fireEvent.click(screen.getByText('Got it'))
           continue
         }
+        closer = useStore.getState().served!.question.skillId
         answerCorrectly()
         const next = screen.queryByRole('button', { name: /^Next$|Try it in English/ })
         if (next) fireEvent.click(next)
       }
+      expect(closer).not.toBe('deduction')
       cleanup()
     }
   })
@@ -588,5 +598,57 @@ describe('force-update button', () => {
     render(<App />)
     fireEvent.click(screen.getByText('Parent view'))
     expect(screen.getByText('Check for the latest version')).toBeTruthy()
+  })
+})
+
+describe('Puzzle Mode setup screen', () => {
+  it('offers Series & Logic and KenKen as two separate choices', () => {
+    render(<App />)
+    fireEvent.click(screen.getByText('Puzzle Mode'))
+    expect(screen.getByText('Series & Logic')).toBeTruthy()
+    expect(screen.getByText('KenKen')).toBeTruthy()
+  })
+
+  it('Series & Logic starts the interleaved series+deduction session directly', () => {
+    render(<App />)
+    fireEvent.click(screen.getByText('Puzzle Mode'))
+    fireEvent.click(screen.getByText('Series & Logic'))
+    expect(useStore.getState().screen).toBe('question')
+    expect(useStore.getState().engine!.config.mode).toBe('puzzle')
+  })
+
+  it('KenKen opens the size-picker instead of starting a session', () => {
+    render(<App />)
+    fireEvent.click(screen.getByText('Puzzle Mode'))
+    fireEvent.click(screen.getByText('KenKen'))
+    expect(useStore.getState().screen).toBe('kenken-setup')
+    expect(screen.getByText('4×4')).toBeTruthy()
+    expect(screen.getByText('5×5')).toBeTruthy()
+    expect(screen.getByText('6×6')).toBeTruthy()
+  })
+
+  it('picking a size starts a pure, endless KenKen session pinned to that size', () => {
+    render(<App />)
+    fireEvent.click(screen.getByText('Puzzle Mode'))
+    fireEvent.click(screen.getByText('KenKen'))
+    fireEvent.click(screen.getByText('6×6'))
+
+    expect(useStore.getState().screen).toBe('question')
+    const q = useStore.getState().served!.question
+    expect(q.skillId).toBe('kenken')
+    expect(q.grid!.size).toBe(6)
+    expect(useStore.getState().engine!.config.length).toBe(0)
+    expect(useStore.getState().engine!.config.pinnedLevel).toBe(10)
+  })
+
+  it('back navigation works at every step', () => {
+    render(<App />)
+    fireEvent.click(screen.getByText('Puzzle Mode'))
+    fireEvent.click(screen.getByText('KenKen'))
+    expect(useStore.getState().screen).toBe('kenken-setup')
+    fireEvent.click(screen.getByText('← Back'))
+    expect(useStore.getState().screen).toBe('puzzle-setup')
+    fireEvent.click(screen.getByText('← Back'))
+    expect(useStore.getState().screen).toBe('home')
   })
 })

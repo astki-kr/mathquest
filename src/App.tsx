@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { DailySetup } from './screens/DailySetup'
 import { Home } from './screens/Home'
+import { KenKenSetup } from './screens/KenKenSetup'
+import { PuzzleSetup } from './screens/PuzzleSetup'
 import { Parent } from './screens/Parent'
 import { QuestionScreen } from './screens/QuestionScreen'
 import { SkillMap } from './screens/SkillMap'
@@ -67,6 +69,8 @@ export default function App() {
       {screen === 'home' && <Home />}
       {screen === 'daily-setup' && <DailySetup />}
       {screen === 'skills' && <SkillMap />}
+      {screen === 'puzzle-setup' && <PuzzleSetup />}
+      {screen === 'kenken-setup' && <KenKenSetup />}
       {screen === 'question' && <QuestionScreen />}
       {screen === 'summary' && <Summary />}
       {screen === 'vocab' && <Woerterbuch />}

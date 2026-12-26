@@ -39,12 +39,17 @@ export const STRENGTH_SKILLS = SKILLS.filter((s) => s.kind === 'strength').map((
 export const WEAK_SKILLS = SKILLS.filter((s) => s.kind === 'weak').map((s) => s.id)
 export const GATED_SKILLS = SKILLS.filter((s) => s.gated).map((s) => s.id)
 /**
- * The puzzle-style skills: number patterns, logic deduction, and grid logic.
- * Deduction is normally gated out of auto-composed sessions, but Puzzle Mode
- * is something a child chooses to open, the same way Topic Practice is — so
- * it is exempt here, same as there.
+ * Puzzle Mode's "Series & Logic" path: number patterns and logic deduction,
+ * interleaved. Deduction is normally gated out of auto-composed sessions, but
+ * this is something a child chooses to open, the same way Topic Practice is —
+ * so it is exempt here, same as there.
+ *
+ * KenKen used to be a third member of this mix, but it has its own size-pick
+ * flow now (see kenken-setup) and no longer belongs in an auto-composed
+ * interleave — picking "KenKen" should mean just KenKen, not KenKen plus two
+ * skills nobody asked for alongside it.
  */
-export const PUZZLE_SKILLS = ['series', 'deduction', 'kenken']
+export const PUZZLE_SKILLS = ['series', 'deduction']
 
 export function getSkill(skillId: string): Skill {
   const s = SKILL_BY_ID[skillId]

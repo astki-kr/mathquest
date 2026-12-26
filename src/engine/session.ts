@@ -28,6 +28,15 @@ export interface SessionConfig {
   /** 0 means endless (topic practice only). */
   length: number
   topicSkillId?: string
+  /**
+   * Serve this exact level throughout, bypassing the usual "at or just below
+   * current level" confidence steering — a free-play choice (e.g. "give me a
+   * 5x5 KenKen") rather than the adaptive engine's own pacing. The frontier
+   * -probe rule already means this cannot be gamed: a pinned level below the
+   * stored one is simply ignored for promotion/demotion, and one at or above
+   * it counts normally, exactly as if the engine had chosen to serve it.
+   */
+  pinnedLevel?: number
 }
 
 export interface ServedQuestion {
@@ -171,7 +180,7 @@ export class SessionEngine {
     if (mode === 'topic') {
       if (length === 0) return []
       const p: Bucket[] = new Array(length).fill('confidence')
-      if (length >= 4) p[1] = 'stretch'
+      if (length >= 4 && this.config.pinnedLevel === undefined) p[1] = 'stretch'
       p[length - 1] = 'closer'
       return p
     }
@@ -342,7 +351,11 @@ export class SessionEngine {
     const idx = this.outcomes.length
     if (this.config.length === 0) {
       // Endless topic practice: an early stretch, then steady confidence.
-      return idx === 1 && this.stretchAllowed ? 'stretch' : 'confidence'
+      // A pinned level (free-play size choice) means every question should
+      // sit at that exact difficulty — no stretch bump mixed in.
+      return idx === 1 && this.stretchAllowed && this.config.pinnedLevel === undefined
+        ? 'stretch'
+        : 'confidence'
     }
     if (idx >= this.plan.length) {
       this.extraClosers++
@@ -372,7 +385,8 @@ export class SessionEngine {
       case 'stretch': {
         this.stretchBudget--
         const skillId = this.pickSkill({ excludeWeak: true, maxLevel: 9 })
-        return this.serve(skillId, clamp(this.state(skillId).level + 1, 1, 10), 'stretch')
+        const level = this.config.pinnedLevel ?? clamp(this.state(skillId).level + 1, 1, 10)
+        return this.serve(skillId, level, 'stretch')
       }
       case 'series_opener': {
         const st = this.state('series')
@@ -384,11 +398,11 @@ export class SessionEngine {
         return this.serve('series', level, 'confidence')
       }
       case 'strength': {
-        // Puzzle Mode's two likeable anchors are series and kenken — the
-        // kind-based STRENGTH_SKILLS filter would only ever find series,
-        // since kenken is deliberately not 'strength' (see its definition).
+        // Puzzle Mode (series + deduction) has exactly one likeable anchor:
+        // series. Deduction is the weak skill the mode exists to scaffold in
+        // gently, so it is excluded from the opener/closer bias.
         const skillId = this.pickSkill(
-          this.config.mode === 'puzzle' ? { restrictTo: ['series', 'kenken'] } : { onlyStrength: true },
+          this.config.mode === 'puzzle' ? { restrictTo: ['series'] } : { onlyStrength: true },
         )
         const st = this.state(skillId)
         return this.serve(skillId, clamp(masteredLevel(st) + (Math.random() < 0.5 ? 0 : 1), 1, 10), 'strength')
@@ -404,21 +418,21 @@ export class SessionEngine {
       }
       case 'closer': {
         const skillId = this.pickSkill(
-          this.config.mode === 'puzzle'
-            ? { restrictTo: ['series', 'kenken'] }
-            : { excludeWeak: true, preferStrength: true },
+          this.config.mode === 'puzzle' ? { restrictTo: ['series'] } : { excludeWeak: true, preferStrength: true },
         )
         const st = this.state(skillId)
-        const level = clamp(masteredLevel(st) - this.extraClosers, 1, 10)
+        const level =
+          this.config.pinnedLevel ?? clamp(masteredLevel(st) - this.extraClosers, 1, 10)
         return this.serve(skillId, level, 'closer')
       }
       default: {
         const skillId = this.pickSkill({ excludeWeak: this.outcomes.length === 0 })
         const st = this.state(skillId)
-        // At or just below current level — the confidence band.
-        const level = this.floorMode
-          ? masteredLevel(st)
-          : clamp(st.level - this.confidenceOffset(), 1, 10)
+        // At or just below current level — the confidence band. A pinned
+        // level (a free-play size choice) overrides this entirely.
+        const level =
+          this.config.pinnedLevel ??
+          (this.floorMode ? masteredLevel(st) : clamp(st.level - this.confidenceOffset(), 1, 10))
         return this.serve(skillId, level, 'confidence')
       }
     }
@@ -464,6 +478,22 @@ export class SessionEngine {
     if (this.config.mode !== 'topic' && pool.length > 1 && this.lastSkillId) {
       const other = pool.filter((id) => id !== this.lastSkillId)
       if (other.length) pool = other
+    } else if (this.config.mode !== 'topic' && pool.length === 1 && pool[0] === this.lastSkillId) {
+      // Some earlier filter (restrictTo, or excludeWeak with only one
+      // non-weak skill available — Puzzle Mode's series+deduction pool hits
+      // this on both its 'stretch' and 'strength'/'closer' buckets) collapsed
+      // the pool to exactly the skill just served. Rather than force the
+      // repeat, widen back to the full available pool — but a repeat is still
+      // the right call over reaching for a weak skill: if this call site
+      // asked to avoid weak skills, that guardrail outranks "never repeat."
+      // It only engages when a genuinely safe alternative exists; with
+      // Puzzle Mode's current two skills there often isn't one, and the
+      // repeat stands.
+      const guardAgainstWeak = Boolean(opts.excludeWeak || opts.restrictTo)
+      const broader = this.availableSkills().filter(
+        (id) => id !== this.lastSkillId && (!guardAgainstWeak || getSkill(id).kind !== 'weak'),
+      )
+      if (broader.length) pool = broader
     }
     if (opts.strongest) {
       // Demonstrated success rate, not the level reached. A level can sit
