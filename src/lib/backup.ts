@@ -34,6 +34,20 @@ export async function hadPreviousInstall(): Promise<boolean> {
   }
 }
 
+/**
+ * Dismissing the restore offer should mean "stop asking," not just "hide it
+ * for this page load" — without this, a device that already has the flag
+ * set (from any visit before markInstalled() was gated on real progress)
+ * would show the same offer again on every subsequent empty-save load.
+ */
+export async function clearInstalledFlag(): Promise<void> {
+  try {
+    await idbDelete('installed')
+  } catch {
+    /* ignore */
+  }
+}
+
 function idb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(INSTALL_FLAG_DB, 1)
@@ -60,6 +74,16 @@ async function idbGet(key: string): Promise<string | undefined> {
     const req = tx.objectStore('kv').get(key)
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
+  })
+}
+
+async function idbDelete(key: string): Promise<void> {
+  const db = await idb()
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('kv', 'readwrite')
+    tx.objectStore('kv').delete(key)
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error)
   })
 }
 

@@ -4,6 +4,7 @@ import App from './App'
 import { useStore } from './store/useStore'
 import { emptySave, load } from './store/save'
 import { answersMatch } from './lib/util'
+import { clearInstalledFlag } from './lib/backup'
 
 /**
  * A smoke test that drives the real UI. It catches runtime errors in the
@@ -660,5 +661,89 @@ describe('Puzzle Mode setup screen', () => {
     expect(useStore.getState().screen).toBe('puzzle-setup')
     fireEvent.click(screen.getByText('← Back'))
     expect(useStore.getState().screen).toBe('home')
+  })
+})
+
+describe('the restore-offer banner only fires on genuine prior progress', () => {
+  beforeEach(async () => {
+    await clearInstalledFlag()
+  })
+  afterEach(async () => {
+    await clearInstalledFlag()
+  })
+
+  it('never shows up across repeated fresh starts with no progress — the actual bug', async () => {
+    // This was the real complaint: testing fresh installs repeatedly (clearing
+    // storage, trying a new browser, a new device) used to plant the install
+    // flag on the very first load regardless of whether anything was ever
+    // played, so the very next empty-save load anywhere wrongly offered to
+    // restore progress that never existed. Simulates exactly that pattern —
+    // several "fresh" app mounts, never answering anything — and asserts the
+    // banner never appears.
+    for (let i = 0; i < 4; i++) {
+      resetStore()
+      render(<App />)
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 10))
+      })
+      expect(screen.queryByText(/Restore from a backup/i)).toBeNull()
+      cleanup()
+    }
+  })
+
+  it('does offer to restore once real progress existed and then the save looks empty', async () => {
+    // The case this exists for: genuine progress existed (the flag only gets
+    // set once totals.questions > 0), then storage was wiped. This must
+    // still work — the fix narrows the trigger, it does not remove it.
+    resetStore()
+    render(<App />)
+    act(() => useStore.getState().startSession('topic', 1, 'arith_mul'))
+    if (useStore.getState().phase === 'glossary') fireEvent.click(screen.getByText('Got it'))
+    act(() => useStore.getState().answer(String(useStore.getState().served!.question.answer)))
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10))
+    })
+    expect(useStore.getState().save.totals.questions).toBeGreaterThan(0)
+    cleanup()
+
+    // Now simulate the save going missing while the install flag (correctly,
+    // this time) persists.
+    localStorage.clear()
+    resetStore()
+    render(<App />)
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10))
+    })
+    expect(screen.queryByText(/Restore from a backup/i)).toBeTruthy()
+  })
+
+  it('Dismiss clears the flag, so it does not ask again next time', async () => {
+    resetStore()
+    render(<App />)
+    act(() => useStore.getState().startSession('topic', 1, 'arith_mul'))
+    if (useStore.getState().phase === 'glossary') fireEvent.click(screen.getByText('Got it'))
+    act(() => useStore.getState().answer(String(useStore.getState().served!.question.answer)))
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10))
+    })
+    cleanup()
+
+    localStorage.clear()
+    resetStore()
+    render(<App />)
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10))
+    })
+    expect(screen.queryByText(/Restore from a backup/i)).toBeTruthy()
+    fireEvent.click(screen.getByText('Dismiss'))
+    cleanup()
+
+    localStorage.clear()
+    resetStore()
+    render(<App />)
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10))
+    })
+    expect(screen.queryByText(/Restore from a backup/i)).toBeNull()
   })
 })

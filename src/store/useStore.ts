@@ -12,6 +12,7 @@ import {
   rotateBackup,
 } from './save'
 import { readMirror, writeMirror } from './durable'
+import { markInstalled } from '../lib/backup'
 import { checkMilestones, type Milestone } from '../lib/milestones'
 import { answersMatch, isoDate } from '../lib/util'
 
@@ -82,6 +83,16 @@ function commit(save: SaveState) {
   if (result.ok) {
     // Fire and forget: a slow disk must never stall the next question.
     void writeMirror(save)
+    // The "previous install, but the save looks empty" restore offer should
+    // mean genuine data loss, not "this origin merely loaded once before." It
+    // used to be written unconditionally on every app mount, which meant any
+    // repeated fresh install/test — clearing site data, trying a new browser,
+    // a new device — set it with zero actual progress behind it, so the very
+    // next empty-save load anywhere wrongly offered to restore something
+    // that was never really there. Recording it here instead, gated on
+    // genuine progress actually existing, means the flag can only ever be
+    // true when there is something real to have lost.
+    if (save.totals.questions > 0) void markInstalled()
   }
   if (!result.ok && !result.refused) {
     useStore.setState({ storageBroken: true })

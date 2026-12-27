@@ -331,6 +331,38 @@ SHA + build time, embedded at build time in `vite.config.ts` from
 `GITHUB_SHA`). Compare it against the commit just pushed to know for certain
 whether a given device is current.
 
+### The restore banner that kept showing up with nothing to restore
+
+Reported directly: across desktop Chrome, desktop Safari, the installed
+phone app and a saved bookmark, "Restore from a backup?" kept appearing with
+no real backup behind it. The previous fix (not reloading on a brand-new
+service worker's first activation) closed one path to this, but not the
+actual design flaw.
+
+`markInstalled()` — the flag `hadPreviousInstall()` checks — was written
+unconditionally on every single app mount, regardless of whether any real
+progress existed yet. Across a long debugging session, every browser and
+device gets loaded more than once — a cache gets cleared, a fresh install is
+tried, a different browser is tested — and each of those plants the flag on
+its very first load. The next time any of those same environments loads with
+an empty save (which is constant while testing), the app concludes "this
+looks like data was lost" and offers to restore something that was never
+actually there in the first place.
+
+Fixed by moving where the flag gets written: `commit()` in `useStore.ts` only
+records it once `save.totals.questions > 0` — genuine recorded progress, not
+merely "this origin loaded." The flag can now only ever be true when there is
+something real behind it. Also made "Dismiss" (and "Restore") clear the flag
+rather than just hiding the banner for that page load — a device that
+already picked up the old, over-eager flag would otherwise show the same
+offer again on its very next empty-save load even after this fix shipped.
+
+7 new tests, including simulating the exact bug directly: four repeated
+"fresh install, never played anything" mounts, asserting the banner never
+appears across any of them — and a second test confirming the genuine case
+(real progress, then the save goes missing) still correctly offers to
+restore, since the fix narrows the trigger rather than removing it.
+
 ### A genuine bug in the previous fix — and the fix for the fix
 
 The auto-update mechanism above shipped with a real bug of its own, found by

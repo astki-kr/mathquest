@@ -10,7 +10,7 @@ import { Summary } from './screens/Summary'
 import { Viewer } from './screens/Viewer'
 import { Woerterbuch } from './screens/Woerterbuch'
 import { useStore } from './store/useStore'
-import { hadPreviousInstall, markInstalled, requestPersistence } from './lib/backup'
+import { clearInstalledFlag, hadPreviousInstall, requestPersistence } from './lib/backup'
 import { setupAutoUpdate } from './lib/swUpdate'
 
 export default function App() {
@@ -42,7 +42,8 @@ export default function App() {
       const previous = await hadPreviousInstall()
       const stillEmpty = s.save.totals.questions === 0 && s.save.xp === 0
       if (previous && stillEmpty) setOfferRestore(true)
-      void markInstalled()
+      // markInstalled() no longer fires here — see useStore.ts's commit(),
+      // which only records it once genuine progress exists.
     })()
     // Only on mount: this is first-launch bookkeeping.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -63,10 +64,26 @@ export default function App() {
             This looks like a fresh start on a device that had MathQuest before. Restore from a backup?
           </span>
           <div className="flex gap-2 shrink-0">
-            <button className="underline underline-offset-4" onClick={() => useStore.getState().go('parent')}>
+            <button
+              className="underline underline-offset-4"
+              onClick={() => {
+                setOfferRestore(false)
+                void clearInstalledFlag()
+                useStore.getState().go('parent')
+              }}
+            >
               Restore
             </button>
-            <button className="text-slate-500" onClick={() => setOfferRestore(false)}>
+            <button
+              className="text-slate-500"
+              onClick={() => {
+                setOfferRestore(false)
+                // Means "stop asking," not just "hide it this once" — without
+                // this, any device already carrying the flag would show the
+                // same offer again on the next empty-save load.
+                void clearInstalledFlag()
+              }}
+            >
               Dismiss
             </button>
           </div>
