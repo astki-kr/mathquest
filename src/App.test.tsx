@@ -44,6 +44,16 @@ describe('app shell', () => {
     expect(screen.getByText('Topic Practice')).toBeTruthy()
   })
 
+  it('keeps the home screen compact — the streak card is a single row, no 30-day grid', () => {
+    // Reported as "a big box with only a small green box inside" — the
+    // heatmap collapsing visually. Removed from this screen entirely rather
+    // than re-patched again; the detailed history still lives in Parent view.
+    render(<App />)
+    expect(screen.getByText('day streak')).toBeTruthy()
+    expect(screen.getByText('longest')).toBeTruthy()
+    expect(document.querySelector('[style*="grid-template-columns"]')).toBeNull()
+  })
+
   it('opens the daily challenge setup with a 3 and a 5 option', () => {
     render(<App />)
     fireEvent.click(screen.getByText('Daily Challenge'))

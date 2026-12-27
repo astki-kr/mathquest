@@ -1,6 +1,4 @@
-import { Heatmap } from '../components/Heatmap'
 import { useStore } from '../store/useStore'
-import { questionsPerDay } from '../lib/stats'
 import { nextRank, rankFor } from '../lib/milestones'
 import { isoDate } from '../lib/util'
 
@@ -25,26 +23,26 @@ export function Home() {
         </button>
       </header>
 
-      <section className="card p-4">
-        <div className="flex items-baseline gap-5">
-          <div>
-            <div className="text-4xl font-bold text-accent">{save.streak.current}</div>
-            <div className="text-xs text-muted uppercase tracking-wide">day streak</div>
-          </div>
-          <div>
-            <div className="text-xl font-semibold">{save.streak.longest}</div>
-            <div className="text-xs text-muted uppercase tracking-wide">longest</div>
-          </div>
-          {save.streak.freezes > 0 && (
-            <div className="ml-auto text-right">
-              <div className="text-xl">{'❄️'.repeat(save.streak.freezes)}</div>
-              <div className="text-xs text-muted">streak {save.streak.freezes === 1 ? 'freeze' : 'freezes'}</div>
-            </div>
-          )}
+      {/*
+        Deliberately compact: a single row, no grid, no 30-day heatmap here.
+        The detailed activity history still lives in Parent view — this
+        screen's job is "how am I doing right now," not a chart, and it
+        should never push the four session buttons below the fold.
+      */}
+      <section className="card px-4 py-3 flex items-center gap-5">
+        <div className="flex items-baseline gap-1.5">
+          <span className="text-2xl font-bold text-accent">{save.streak.current}</span>
+          <span className="text-xs text-muted uppercase tracking-wide">day streak</span>
         </div>
-        <div className="mt-4">
-          <Heatmap counts={questionsPerDay(save)} days={30} />
+        <div className="flex items-baseline gap-1.5">
+          <span className="text-lg font-semibold">{save.streak.longest}</span>
+          <span className="text-xs text-muted uppercase tracking-wide">longest</span>
         </div>
+        {save.streak.freezes > 0 && (
+          <span className="ml-auto text-lg" title={`${save.streak.freezes} streak freeze${save.streak.freezes === 1 ? '' : 's'}`}>
+            {'❄️'.repeat(save.streak.freezes)}
+          </span>
+        )}
       </section>
 
       <div className="space-y-3">

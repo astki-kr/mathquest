@@ -276,6 +276,48 @@ a clue and lets the child fix what's wrong rather than restart from blank, and
 the worked explanation after a second miss renders the actual solved grid, not
 just text.
 
+### A render error no longer takes the whole app down
+
+Reported as "sometimes the link is broken" / "not showing properly." An audit
+found the real structural gap: nothing anywhere caught a render error. Any
+uncaught throw — the undefined-skill crash found and fixed earlier, a
+corrupted localStorage value, a future bug not yet found — unmounted the
+entire React tree, leaving a blank white page with no message and no way back.
+That is indistinguishable from "the site is down," regardless of how small or
+rare the underlying bug actually is.
+
+A top-level `ErrorBoundary` now wraps the app. It does not fix the bug that
+triggered it, but it stops that bug from taking out the whole page: a calm
+recovery screen ("nothing has been lost — progress is saved after every
+answer"), a button back to the home screen, and a button that forces a clean
+reload (`lib/update.ts`'s `forceUpdate`) for the case where the crash was
+caused by a stale cached build rather than live data.
+
+### The home screen heatmap, twice
+
+The 30-day activity heatmap on the home screen rendered as a single stray
+square with the rest of the grid collapsed to nothing — reported as "a big box
+with only a small green box inside." The first fix (adding `w-full` so the
+grid had a definite width to divide its implicit `fr`-sized columns against)
+was correct as far as it went, but the underlying pattern —
+`grid-auto-flow: column` generating implicit auto-sized tracks — is a rougher
+-supported corner of CSS Grid than it looks, and it was still not the
+engineering bar this deserved.
+
+Two changes, not one more patch to the same approach:
+
+- `Heatmap` now uses the plainest possible Grid pattern: an explicit
+  `grid-template-columns: repeat(n, minmax(0, 1fr))`, filled in normal
+  row-major order. This is the same mechanism Tailwind's own `grid-cols-n`
+  utilities use — about as battle-tested as CSS Grid gets.
+- The heatmap is gone from the home screen entirely, not just fixed. It added
+  real vertical weight to the first screen for a chart that duplicates
+  something already in Parent view, where detailed history actually belongs.
+  The home screen's streak card is now one compact row — current streak,
+  longest, freezes if any — with no grid of any kind, so there is nothing left
+  there to collapse. Parent view keeps the full 90-day heatmap, now on the
+  more robust pattern.
+
 ---
 
 ## Layout
