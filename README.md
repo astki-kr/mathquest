@@ -304,6 +304,33 @@ a clue and lets the child fix what's wrong rather than restart from blank, and
 the worked explanation after a second miss renders the actual solved grid, not
 just text.
 
+### The real reason it kept "opening a cached version"
+
+Every earlier fix for this (the force-update button, the IndexedDB migration
+fix) addressed a real problem, but not the one actually causing repeated
+reports of a stuck-old build. The root cause was simpler and more structural:
+`vite-plugin-pwa`'s injected registration script calls
+`serviceWorker.register()` exactly once, on the page's `load` event, and
+nothing in the app ever asked the browser to check again after that. The
+browser's own background heuristics are the only fallback (roughly once every
+24h, on navigation) — and reopening a Home Screen PWA on iOS is frequently a
+*resume* of a suspended page rather than a fresh navigation, so even that
+rarely fired. The app could sit on a stale build indefinitely with no actual
+re-check ever happening, for as long as it was never force-quit.
+
+`lib/swUpdate.ts` fixes the actual mechanism: every time the app is opened or
+resumed (`visibilitychange` back to `"visible"`), it actively asks the browser
+to check the network for a newer service worker, and reloads once if a new
+one takes control. The reload lands at the exact moment the app is being
+opened — which reads as normal loading — rather than from a periodic
+background poll that could land mid-answer.
+
+**There is also now a definite way to check**, instead of guessing from how
+the app looks or behaves: Parent view shows a build identifier (short commit
+SHA + build time, embedded at build time in `vite.config.ts` from
+`GITHUB_SHA`). Compare it against the commit just pushed to know for certain
+whether a given device is current.
+
 ### A render error no longer takes the whole app down
 
 Reported as "sometimes the link is broken" / "not showing properly." An audit

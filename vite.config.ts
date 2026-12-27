@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -7,8 +8,29 @@ import { VitePWA } from 'vite-plugin-pwa'
 // BASE_PATH=/ when hosting at a domain root.
 const base = process.env.BASE_PATH ?? '/mathquest/'
 
+// A verifiable build identifier, shown in the parent view. GITHUB_SHA is set
+// automatically by Actions; the git command is the local-dev fallback. This
+// exists specifically so "am I on the latest version" has a definite answer
+// instead of a guess — compare what's shown against the commit just pushed.
+function buildId(): string {
+  const sha = process.env.GITHUB_SHA ?? tryGit('rev-parse --short HEAD') ?? 'dev'
+  const short = sha.length > 7 ? sha.slice(0, 7) : sha
+  return `${short} · ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`
+}
+
+function tryGit(args: string): string | null {
+  try {
+    return execSync(`git ${args}`, { encoding: 'utf8' }).trim()
+  } catch {
+    return null
+  }
+}
+
 export default defineConfig({
   base,
+  define: {
+    __BUILD_ID__: JSON.stringify(buildId()),
+  },
   plugins: [
     react(),
     VitePWA({

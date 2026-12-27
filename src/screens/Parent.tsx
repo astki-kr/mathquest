@@ -256,8 +256,11 @@ function UpdatePanel() {
   return (
     <Panel
       title="App version"
-      hint="If the app seems stuck on an older version after a change — a feature missing, something that should be fixed but isn't — this forces a clean reload from the server, bypassing anything cached."
+      hint="Compare the code on the left against the commit just pushed to know for certain whether this device is current — no more guessing from how the app looks or behaves."
     >
+      <p className="text-sm font-mono text-muted mb-3" data-testid="build-id">
+        {__BUILD_ID__}
+      </p>
       <button
         className="btn px-4 py-3 bg-card border border-edge disabled:opacity-50"
         disabled={working}

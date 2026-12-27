@@ -11,6 +11,7 @@ import { Viewer } from './screens/Viewer'
 import { Woerterbuch } from './screens/Woerterbuch'
 import { useStore } from './store/useStore'
 import { hadPreviousInstall, markInstalled, requestPersistence } from './lib/backup'
+import { setupAutoUpdate } from './lib/swUpdate'
 
 export default function App() {
   const screen = useStore((s) => s.screen)
@@ -26,6 +27,11 @@ export default function App() {
   }, [])
 
   useEffect(() => {
+    // The actual fix for "it keeps opening a cached version": check for a
+    // newer service worker every time the app is opened or resumed, not just
+    // once on the initial page load — see lib/swUpdate.ts for why that was
+    // the real gap.
+    setupAutoUpdate()
     // Durable storage, asked for silently on first launch.
     void requestPersistence()
     void (async () => {
