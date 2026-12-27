@@ -97,7 +97,11 @@ export function QuestionScreen() {
   submitRef.current = submit
 
   return (
-    <div className="max-w-2xl mx-auto px-5 py-5 flex flex-col min-h-screen">
+    // `min-h-[100dvh]`, not `min-h-screen` (100vh): on mobile Safari, 100vh
+    // includes the area behind the collapsible address bar, so the page was
+    // always taller than what was actually visible — dvh tracks the real
+    // visible viewport instead.
+    <div className="max-w-2xl mx-auto px-5 py-5 flex flex-col min-h-[100dvh]">
       <header className="flex items-center justify-between text-sm text-muted mb-4">
         <button onClick={endEarly} className="py-2 pr-3">
           ← Finish
@@ -138,7 +142,18 @@ export function QuestionScreen() {
         </div>
       )}
 
-      <div className="flex-1 flex flex-col justify-center gap-5 py-2">
+      {/*
+        Deliberately NOT flex-1 + justify-center: that grew this block to
+        fill all remaining space and centred a short question inside it,
+        which on a phone meant two large empty gaps padding out "What is
+        7 + 8?" and pushing the keypad below the fold — exactly what forced
+        scrolling just to reach the answer controls. This should take only
+        the height its own content needs; the page as a whole still reaches
+        a full screen via min-h on the outer container, so a longer question
+        (with a hint, scaffold or choices) still has room to grow without the
+        footer jumping around.
+      */}
+      <div className="flex flex-col gap-5 py-2">
         <p className="text-2xl sm:text-3xl leading-snug font-medium animate-rise" key={q.id + lang}>
           {prompt}
         </p>
@@ -185,7 +200,7 @@ export function QuestionScreen() {
         )}
       </div>
 
-      <div className="pb-4 space-y-3">
+      <div className="mt-6 pb-4 space-y-3">
         {answering && (
           <>
             {!clueOpen && q.hint && (
