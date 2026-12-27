@@ -9,19 +9,47 @@ engine can dial difficulty continuously.
 
 ---
 
-## Installing it on the iPad
+## Installing it on an iPhone or iPad
 
-You will forget these, so they live here:
+**https://astki-kr.github.io/mathquest/**
 
-1. Open the Pages URL in **Safari** — not Chrome. Add to Home Screen behaves
-   differently in other browsers.
+1. Open that link in **Safari** — not Chrome. Add to Home Screen behaves
+   differently in other browsers, and on iOS only Safari's version reliably
+   produces a real standalone install.
 2. Share → **Add to Home Screen** → name it.
-3. Launch it from the Home Screen icon. It opens fullscreen with no browser
-   chrome and, critically, gets the more durable storage treatment that Safari
-   gives home-screen web apps rather than tabs.
+3. Launch it from the Home Screen icon, not from a Safari tab or bookmark —
+   that's what gets the fullscreen, no-browser-chrome treatment, and the more
+   durable storage treatment iOS gives home-screen web apps rather than tabs.
 
 After the first load it works fully offline — on a plane, in the car, on hotel
-wifi.
+wifi. Install it this same way on both devices; the save data is per-device
+(see Backups below for moving progress between them).
+
+### Making it feel like an installed app, not a website
+
+Three things matter here, easy to get wrong:
+
+- **The icon must have no transparency.** iOS applies its own rounded-corner
+  mask and shadow on top of whatever icon you give it — if that icon has
+  transparent pixels (e.g. a rounded square baked in with the corners cut out
+  as alpha), iOS renders those transparent pixels as solid **black**, not
+  see-through. The icon ends up with ugly black corners instead of blending
+  into the Home Screen, and it's a half-redundant mask on top of iOS's own.
+  `apple-touch-icon.png` here is a true RGB image (no alpha channel at all) —
+  full-bleed, square, opaque — specifically to avoid this.
+- **A launch screen for every common device size.** Without
+  `apple-touch-startup-image` links, opening from the Home Screen shows a
+  blank flash of whatever background colour the browser defaults to before
+  any content paints. With them, that moment is a branded screen instead —
+  this is the single biggest part of "feels like an app opening" rather than
+  "a web page loading." Eight sizes are covered, from iPhone SE up through
+  iPad Pro 12.9", each with the exact `media` query Apple's WebKit expects
+  (`device-width` / `device-height` / `-webkit-device-pixel-ratio` /
+  `orientation`) — get any of those wrong and that size silently shows no
+  splash at all rather than erroring.
+- **`display: "standalone"` plus a matching `scope`/`start_url`** in the
+  manifest, so the installed icon opens with no address bar and stays inside
+  the app rather than ever handing off to a Safari tab.
 
 ---
 
