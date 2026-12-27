@@ -1,4 +1,4 @@
-import type { AnswerType, KenKenPuzzle, Question, RNG, ScaffoldStep } from '../types'
+import type { AnswerType, CrossMathPuzzle, KenKenPuzzle, Question, RNG, ScaffoldStep } from '../types'
 import { fastThreshold } from '../lib/util'
 
 export interface QSpec {
@@ -18,6 +18,8 @@ export interface QSpec {
   thresholdMultiplier?: number
   /** KenKen only. */
   grid?: KenKenPuzzle
+  /** CrossMath only. */
+  crossmath?: CrossMathPuzzle
 }
 
 export function mkQuestion(spec: QSpec, rng: RNG): Question {
@@ -37,6 +39,7 @@ export function mkQuestion(spec: QSpec, rng: RNG): Question {
     qType: spec.qType,
     steps: spec.steps,
     grid: spec.grid,
+    crossmath: spec.crossmath,
   }
 }
 

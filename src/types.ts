@@ -2,7 +2,7 @@
 
 export type Lang = 'en' | 'de'
 export type Mode = 'daily' | 'quick' | 'topic' | 'puzzle'
-export type AnswerType = 'numeric' | 'choice' | 'text' | 'grid'
+export type AnswerType = 'numeric' | 'choice' | 'text' | 'grid' | 'crossmath'
 
 /** A scaffold sub-step, used by the word-problem ladder at levels 3-5. */
 export interface ScaffoldStep {
@@ -23,6 +23,20 @@ export interface KenKenCage {
 export interface KenKenPuzzle {
   size: number
   cages: KenKenCage[]
+}
+
+/** One cell in a CrossMath grid. */
+export interface CrossMathCell {
+  kind: 'number' | 'op' | 'blank'
+  /** For kind 'number': the solution value. For kind 'op': '+' | '-' | '×' | '÷' | '='. */
+  value: number | string
+  /** For kind 'number' only: shown to the child, or theirs to fill in. */
+  given: boolean
+}
+
+export interface CrossMathPuzzle {
+  size: number
+  cells: CrossMathCell[][]
 }
 
 export interface Question {
@@ -53,6 +67,8 @@ export interface Question {
   steps?: ScaffoldStep[]
   /** KenKen only. `answer` is the flattened solution, row-major, e.g. "1234...". */
   grid?: KenKenPuzzle
+  /** CrossMath only. `answer` is the blank values, reading order, comma-joined. */
+  crossmath?: CrossMathPuzzle
 }
 
 export interface RNG {

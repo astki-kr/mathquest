@@ -4,6 +4,7 @@ import { ChoiceGrid } from '../components/ChoiceGrid'
 import { GlossaryCard } from '../components/GlossaryCard'
 import { Keypad } from '../components/Keypad'
 import { KenKenGrid, KenKenSolution } from '../components/KenKenGrid'
+import { CrossMathGrid, CrossMathSolution } from '../components/CrossMathGrid'
 import { Scaffold } from '../components/Scaffold'
 import { getSkill } from '../skills'
 import { useStore } from '../store/useStore'
@@ -44,9 +45,9 @@ export function QuestionScreen() {
   }, [q?.id, scaffoldMode])
 
   useEffect(() => {
-    // KenKen has its own number pad and cell selection; a physical keyboard
-    // typing into the generic field here would just fight it.
-    if (!q || q.answerType === 'choice' || q.answerType === 'grid') return
+    // KenKen and CrossMath have their own number pad and cell selection; a
+    // physical keyboard typing into the generic field here would just fight it.
+    if (!q || q.answerType === 'choice' || q.answerType === 'grid' || q.answerType === 'crossmath') return
     if (phase !== 'asking' && phase !== 'hint') return
     const allowed = q.answerType === 'text' ? /^[0-9./r -]$/i : /^[0-9.-]$/
 
@@ -167,7 +168,7 @@ export function QuestionScreen() {
           </div>
         )}
 
-        {q.answerType !== 'choice' && q.answerType !== 'grid' && answering && (
+        {q.answerType !== 'choice' && q.answerType !== 'grid' && q.answerType !== 'crossmath' && answering && (
           <AnswerField
             value={value}
             placeholder={lang === 'de' ? 'Deine Antwort' : 'Your answer'}
@@ -191,6 +192,8 @@ export function QuestionScreen() {
                 <p className="text-slate-200">{q.explanation}</p>
                 {q.grid ? (
                   <KenKenSolution puzzle={q.grid} solution={String(q.answer)} />
+                ) : q.crossmath ? (
+                  <CrossMathSolution puzzle={q.crossmath} solution={String(q.answer)} />
                 ) : (
                   <p className="text-sm text-muted pt-1">The answer was {String(q.answer)}.</p>
                 )}
@@ -222,6 +225,8 @@ export function QuestionScreen() {
               <ChoiceGrid choices={q.choices} onPick={submit} tried={tried} />
             ) : q.answerType === 'grid' && q.grid ? (
               <KenKenGrid puzzle={q.grid} onSubmit={submit} resetKey={q.id} />
+            ) : q.answerType === 'crossmath' && q.crossmath ? (
+              <CrossMathGrid puzzle={q.crossmath} onSubmit={submit} resetKey={q.id} />
             ) : (
               <Keypad
                 value={value}

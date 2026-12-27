@@ -5,6 +5,7 @@ import { useStore } from './store/useStore'
 import { emptySave, load } from './store/save'
 import { answersMatch } from './lib/util'
 import { clearInstalledFlag } from './lib/backup'
+import { blankKeysInOrder } from './skills/crossmathGrid'
 
 /**
  * A smoke test that drives the real UI. It catches runtime errors in the
@@ -557,6 +558,132 @@ describe('KenKen grid interaction', () => {
       const c = i % size
       expect(screen.getByTestId(`kenken-cell-${r}-${c}`).textContent).toBe('')
     }
+  })
+})
+
+describe('CrossMath grid interaction', () => {
+  function startCrossMath() {
+    render(<App />)
+    act(() => useStore.getState().startSession('topic', 8, 'crossmath'))
+    if (useStore.getState().phase === 'glossary') fireEvent.click(screen.getByText('Got it'))
+    return useStore.getState().served!.question
+  }
+
+  function fillBlanks(order: string[], values: string[]) {
+    order.forEach((key, idx) => {
+      const [i, j] = key.split(',').map(Number)
+      fireEvent.click(screen.getByLabelText(`Blank at row ${i + 1}, column ${j + 1}`))
+      for (const ch of values[idx]) fireEvent.click(screen.getByRole('button', { name: ch }))
+    })
+  }
+
+  it('renders one button per blank cell and a Check button', () => {
+    const q = startCrossMath()
+    const order = blankKeysInOrder(q.crossmath!)
+    expect(order.length).toBeGreaterThan(0)
+    for (const key of order) {
+      const [i, j] = key.split(',').map(Number)
+      expect(screen.getByLabelText(`Blank at row ${i + 1}, column ${j + 1}`)).toBeTruthy()
+    }
+    expect(screen.getByRole('button', { name: 'Check' })).toBeTruthy()
+  })
+
+  it('solves correctly when every blank is filled with its real answer', () => {
+    const q = startCrossMath()
+    const order = blankKeysInOrder(q.crossmath!)
+    fillBlanks(order, String(q.answer).split(','))
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(useStore.getState().phase).toBe('correct')
+  })
+
+  // Bumping the first blank's real value by 1 is guaranteed wrong (a unique
+  // puzzle's one real solution can never equal itself plus one) while every
+  // other blank stays correct — unlike a fixed guess like "all blanks = 1",
+  // which has no guarantee of actually being wrong.
+  function wrongAnswer(real: string[]): string[] {
+    const copy = [...real]
+    copy[0] = String(Number(copy[0]) + 1)
+    return copy
+  }
+
+  it('keeps what was typed after a wrong attempt, instead of clearing the grid', () => {
+    const q = startCrossMath()
+    const order = blankKeysInOrder(q.crossmath!)
+    const wrong = wrongAnswer(String(q.answer).split(','))
+    fillBlanks(order, wrong)
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+
+    expect(useStore.getState().phase).toBe('hint')
+    const [i, j] = order[0].split(',').map(Number)
+    expect(screen.getByLabelText(`Blank at row ${i + 1}, column ${j + 1}`).textContent).toBe(wrong[0])
+  })
+
+  it('shows the solved grid in the worked explanation after a second miss', () => {
+    const q = startCrossMath()
+    const order = blankKeysInOrder(q.crossmath!)
+    fillBlanks(order, wrongAnswer(String(q.answer).split(',')))
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+
+    expect(useStore.getState().phase).toBe('explain')
+    expect(screen.getByText("Let's work it through.")).toBeTruthy()
+  })
+
+  it('starts a fresh, empty grid for the next question', () => {
+    const q = startCrossMath()
+    const order = blankKeysInOrder(q.crossmath!)
+    fillBlanks(order, String(q.answer).split(','))
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Next$/ }))
+
+    if (useStore.getState().phase === 'glossary') fireEvent.click(screen.getByText('Got it'))
+    const nextQ = useStore.getState().served!.question
+    const nextOrder = blankKeysInOrder(nextQ.crossmath!)
+    const [i, j] = nextOrder[0].split(',').map(Number)
+    expect(screen.getByLabelText(`Blank at row ${i + 1}, column ${j + 1}`).textContent?.trim()).not.toMatch(/^-?\d+$/)
+  })
+})
+
+describe('CrossMath setup screen', () => {
+  it('offers CrossMath alongside Series & Logic and KenKen', () => {
+    render(<App />)
+    fireEvent.click(screen.getByText('Puzzle Mode'))
+    expect(screen.getByText('CrossMath')).toBeTruthy()
+  })
+
+  it('CrossMath opens the difficulty-picker instead of starting a session', () => {
+    render(<App />)
+    fireEvent.click(screen.getByText('Puzzle Mode'))
+    fireEvent.click(screen.getByText('CrossMath'))
+    expect(useStore.getState().screen).toBe('crossmath-setup')
+    expect(screen.getByText('Easy')).toBeTruthy()
+    expect(screen.getByText('Medium')).toBeTruthy()
+    expect(screen.getByText('Hard')).toBeTruthy()
+  })
+
+  it('picking a difficulty starts a pure, endless CrossMath session pinned to that level', () => {
+    render(<App />)
+    fireEvent.click(screen.getByText('Puzzle Mode'))
+    fireEvent.click(screen.getByText('CrossMath'))
+    fireEvent.click(screen.getByText('Hard'))
+
+    expect(useStore.getState().screen).toBe('question')
+    const q = useStore.getState().served!.question
+    expect(q.skillId).toBe('crossmath')
+    expect(q.crossmath!.size).toBe(9)
+    expect(useStore.getState().engine!.config.length).toBe(0)
+    expect(useStore.getState().engine!.config.pinnedLevel).toBe(10)
+  })
+
+  it('back navigation works at every step', () => {
+    render(<App />)
+    fireEvent.click(screen.getByText('Puzzle Mode'))
+    fireEvent.click(screen.getByText('CrossMath'))
+    expect(useStore.getState().screen).toBe('crossmath-setup')
+    fireEvent.click(screen.getByText('← Back'))
+    expect(useStore.getState().screen).toBe('puzzle-setup')
+    fireEvent.click(screen.getByText('← Back'))
+    expect(useStore.getState().screen).toBe('home')
   })
 })
 

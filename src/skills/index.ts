@@ -13,6 +13,7 @@ import { skill as series } from './series'
 import { skill as word_problems } from './word_problems'
 import { skill as deduction } from './deduction'
 import { skill as kenken } from './kenken'
+import { skill as crossmath } from './crossmath'
 
 export const SKILLS: Skill[] = [
   arith_add_sub,
@@ -28,6 +29,7 @@ export const SKILLS: Skill[] = [
   word_problems,
   deduction,
   kenken,
+  crossmath,
 ]
 
 export const SKILL_IDS = SKILLS.map((s) => s.id)

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { DailySetup } from './screens/DailySetup'
 import { Home } from './screens/Home'
 import { KenKenSetup } from './screens/KenKenSetup'
+import { CrossMathSetup } from './screens/CrossMathSetup'
 import { PuzzleSetup } from './screens/PuzzleSetup'
 import { Parent } from './screens/Parent'
 import { QuestionScreen } from './screens/QuestionScreen'
@@ -94,6 +95,7 @@ export default function App() {
       {screen === 'skills' && <SkillMap />}
       {screen === 'puzzle-setup' && <PuzzleSetup />}
       {screen === 'kenken-setup' && <KenKenSetup />}
+      {screen === 'crossmath-setup' && <CrossMathSetup />}
       {screen === 'question' && <QuestionScreen />}
       {screen === 'summary' && <Summary />}
       {screen === 'vocab' && <Woerterbuch />}

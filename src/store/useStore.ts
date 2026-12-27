@@ -22,6 +22,7 @@ export type Screen =
   | 'skills'
   | 'puzzle-setup'
   | 'kenken-setup'
+  | 'crossmath-setup'
   | 'question'
   | 'summary'
   | 'vocab'

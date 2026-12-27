@@ -223,10 +223,10 @@ German question answered incorrectly **does not count as a skill error** — it 
 re-served in English, and if they get it right there, the issue was vocabulary,
 not maths.
 
-### Puzzle Mode and KenKen
+### Puzzle Mode, KenKen and CrossMath
 
 A fourth entry point alongside Daily Challenge, Quick Session and Topic
-Practice. Tapping it opens a choice of two, not one fixed mix:
+Practice. Tapping it opens a choice of three, not one fixed mix:
 
 - **Series & Logic** — `series` and `deduction`, interleaved. Deduction is
   normally gated out of auto-composed sessions until three other skills reach
@@ -236,11 +236,16 @@ Practice. Tapping it opens a choice of two, not one fixed mix:
   nothing but KenKen at that size. No series, no deduction mixed in, and no
   adaptive level driving the difficulty — the point is choosing exactly what
   to solve.
+- **CrossMath** — a difficulty-picker (Easy 5×5 / Medium 7×7 / Hard 9×9), then
+  an endless session of nothing but CrossMath at that difficulty, the same
+  "just let me pick" shape as KenKen's size-picker.
 
 These used to be one interleaved three-skill mix. Splitting them was a direct
 request: a learner who wants KenKen does not also want two unrelated skills
 showing up uninvited, and "pick a size and go" is a different, simpler
 interaction than the adaptive ladder's "serve me something near my level."
+CrossMath followed the same pattern when it was added later, rather than
+being folded into the Series & Logic interleave.
 
 **How the size-picker bypasses levels without a second engine.** A chosen
 size maps to the hardest level at that grid size (`LEVEL_FOR_SIZE`, e.g. 6×6
@@ -303,6 +308,51 @@ A wrong full-grid attempt does not clear the grid — the two-attempt rule shows
 a clue and lets the child fix what's wrong rather than restart from blank, and
 the worked explanation after a second miss renders the actual solved grid, not
 just text.
+
+### CrossMath
+
+A crossword of arithmetic equations: every row and every column of number
+cells reads as one equation, **strictly left to right** — deliberately no
+operator precedence, the standard convention for this puzzle genre and the
+one that keeps a 3-to-5-term chain unambiguous for a child to check by hand.
+A size-(2·*m*−1) grid holds *m* numbers and *m*−1 operator symbols per line,
+the last symbol always `=`; the cells between (odd row, odd column) are
+unused, crossword-style filler. Levels 1–3 run 3-term lines (5×5), 4–6 run
+4-term (7×7), 7–10 run 5-term (9×9) — grid size and term count grow together,
+which is what actually makes the chain harder, not just bigger. Easy / Medium
+/ Hard in the free-play picker map to the hardest level at each size (3 / 6 /
+10), the same convention KenKen's size-picker uses.
+
+- **Construction is direct, not searched for.** The (*m*−1)×(*m*−1) sub-grid of
+  cells that are a genuine input position for both their row and column is
+  filled with free random values; every other cell is a *result* of some
+  line's equation and is computed straight from those inputs, never guessed.
+  The one cell that is a result of two different lines at once (the bottom
+  -right corner) is resolved by searching a bounded set of operator choices
+  for both lines until they land on the same value — the only real search in
+  the whole generator.
+- **Uniqueness is checked by algebraic deduction, not brute-force guessing.**
+  Given the clues a solver actually has, any row or column with exactly one
+  unknown cell left is solved directly — forward if that cell is the line's
+  own result, backward through the chain (inverting each later operation in
+  turn) otherwise. This repeats until no further deduction is possible; only
+  the (normally small) remainder, if any, falls back to a tightly bounded
+  backtracking search, deliberately capped low enough to fail fast rather than
+  search exhaustively — which also biases every generated puzzle toward ones
+  solvable by quick, direct deduction, not obscure case analysis.
+- **Blanks are chosen one at a time**, the same technique real puzzle
+  generators use for removing clues from a finished Sudoku: tentatively blank
+  a cell, keep it only if the puzzle is still uniquely solvable, otherwise put
+  it back and try a different cell — rather than picking a large blank set up
+  front and hoping it is still unique.
+- **Classified `kind: 'core'` and `slow: true`**, identical reasoning to
+  KenKen: never recovery mode's fast confidence win, excluded from Quick
+  Session and Daily Challenge's tight time budget, available in Topic
+  Practice and Puzzle Mode.
+- Worst measured single-generation time across all 10 levels: well under
+  100ms average; a wrong full-grid attempt keeps what was typed (same rule as
+  KenKen), and the worked explanation after a second miss renders the actual
+  solved grid.
 
 ### The real reason it kept "opening a cached version"
 
