@@ -2,10 +2,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupAutoUpdate } from './swUpdate'
 
-function mockServiceWorker() {
+function mockServiceWorker(opts: { hadController?: boolean } = {}) {
   const listeners: Record<string, (() => void)[]> = {}
   const registration = { update: vi.fn().mockResolvedValue(undefined) }
   const sw = {
+    // A real update replaces an EXISTING controller; a brand-new install has
+    // none yet. The two must be distinguishable, since only the former is an
+    // actual update worth reloading for.
+    controller: opts.hadController ? {} : null,
     addEventListener: (event: string, cb: () => void) => {
       listeners[event] ??= []
       listeners[event].push(cb)
@@ -63,19 +67,33 @@ describe('setupAutoUpdate', () => {
     expect(sw.getRegistration.mock.calls.length).toBe(callsAtSetup)
   })
 
-  it('reloads once a new service worker actually takes control', () => {
-    const { sw } = mockServiceWorker()
+  it('reloads when a NEWER service worker replaces one already controlling the page', () => {
+    const { sw } = mockServiceWorker({ hadController: true })
     setupAutoUpdate()
     sw.fireControllerChange()
     expect(reload).toHaveBeenCalledTimes(1)
   })
 
   it('only ever reloads once, even if control changes again', () => {
-    const { sw } = mockServiceWorker()
+    const { sw } = mockServiceWorker({ hadController: true })
     setupAutoUpdate()
     sw.fireControllerChange()
     sw.fireControllerChange()
     expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('does NOT reload on a brand-new install\'s first-ever activation', () => {
+    // The actual bug found in practice: controllerchange fires both for a
+    // genuine update AND the very first time a service worker ever takes
+    // control (nothing to update FROM — there was no prior controller at
+    // all). Reloading on that first activation caused every brand-new visit
+    // to auto-reload moments after loading, which in turn raced the
+    // "has this device been used before?" check on a still-empty save and
+    // spuriously triggered the restore-from-backup banner on first use.
+    const { sw } = mockServiceWorker({ hadController: false })
+    setupAutoUpdate()
+    sw.fireControllerChange()
+    expect(reload).not.toHaveBeenCalled()
   })
 
   it('does nothing in a browser with no service worker support, rather than throwing', () => {

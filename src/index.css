@@ -31,9 +31,12 @@
   .btn {
     @apply rounded-2xl font-semibold transition active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100;
   }
-  /* Large tap targets throughout — this is used with fingers, on a tablet. */
+  /* Large tap targets throughout — this is used with fingers, on a tablet —
+     but not so large that a phone-sized screen needs to scroll to reach the
+     controls below them. 52px still clears Apple's 44pt touch minimum with
+     room to spare. */
   .btn-lg {
-    @apply btn text-xl px-6 py-5 min-h-[64px];
+    @apply btn text-lg px-5 py-4 min-h-[52px];
   }
   .btn-primary {
     @apply btn-lg bg-accent text-ink;

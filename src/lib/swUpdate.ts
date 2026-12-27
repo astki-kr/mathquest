@@ -19,9 +19,20 @@
 export function setupAutoUpdate(): void {
   if (!navigator.serviceWorker) return
 
+  // `controllerchange` fires both when a genuinely NEWER worker replaces an
+  // older one (what this should reload for) AND the very first time a
+  // service worker ever activates on a brand-new visit (nothing to update
+  // FROM — there was no prior controller at all). Conflating the two meant
+  // every first-time visit triggered a pointless automatic reload moments
+  // after loading, which in turn raced the "has this device been used
+  // before?" check on a still-empty save and spuriously triggered the
+  // restore-from-backup banner — not a cosmetic glitch, an extra element
+  // rendered above every screen, including mid-question. Only reload when
+  // there was already a controller in place before this ran.
+  const hadControllerAlready = Boolean(navigator.serviceWorker.controller)
   let reloaded = false
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloaded) return
+    if (!hadControllerAlready || reloaded) return
     reloaded = true
     location.reload()
   })

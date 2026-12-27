@@ -331,6 +331,36 @@ SHA + build time, embedded at build time in `vite.config.ts` from
 `GITHUB_SHA`). Compare it against the commit just pushed to know for certain
 whether a given device is current.
 
+### A genuine bug in the previous fix — and the fix for the fix
+
+The auto-update mechanism above shipped with a real bug of its own, found by
+actually measuring instead of reasoning about CSS from a screenshot (see
+below): `controllerchange` fires both when a genuinely newer service worker
+replaces an older one, AND the very first time a service worker ever
+activates on a brand-new visit — there is no prior controller to compare
+against on that first activation, so it isn't an update at all. Reloading on
+both cases meant every brand-new visit triggered a pointless automatic reload
+moments after loading. That reload then raced the "has this device been used
+before?" check on a still-empty save and spuriously showed the
+restore-from-backup banner — not a cosmetic glitch, an extra element
+rendered above *every* screen, including mid-question, eating real vertical
+space. Fixed by only reloading when `navigator.serviceWorker.controller` was
+already set before `setupAutoUpdate()` ran — a real prior controller being
+replaced, not a first-ever one appearing.
+
+### Verifying a layout fix by actually measuring it
+
+Several rounds of "the question screen needs scrolling on a phone" were
+fixed by CSS reasoning alone and still didn't hold up, because jsdom (what
+the rest of the test suite runs on) does not run a real layout engine — it
+cannot see excess whitespace or overflow, only DOM structure. The eventual
+fix came from installing `playwright-chromium` and measuring the actual
+rendered `document.documentElement.scrollHeight` against `window.innerHeight`
+at real device viewport sizes (iPhone SE 375×667 up to 14 Pro Max 430×932),
+rather than estimating it. That measurement is what surfaced the
+service-worker bug above in the first place — the extra height came from an
+element reasoning about the CSS alone would never have revealed.
+
 ### A render error no longer takes the whole app down
 
 Reported as "sometimes the link is broken" / "not showing properly." An audit

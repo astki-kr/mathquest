@@ -101,8 +101,8 @@ export function QuestionScreen() {
     // includes the area behind the collapsible address bar, so the page was
     // always taller than what was actually visible — dvh tracks the real
     // visible viewport instead.
-    <div className="max-w-2xl mx-auto px-5 py-5 flex flex-col min-h-[100dvh]">
-      <header className="flex items-center justify-between text-sm text-muted mb-4">
+    <div className="max-w-2xl mx-auto px-5 py-4 flex flex-col min-h-[100dvh]">
+      <header className="flex items-center justify-between text-sm text-muted mb-3">
         <button onClick={endEarly} className="py-2 pr-3">
           ← Finish
         </button>
@@ -120,7 +120,7 @@ export function QuestionScreen() {
       </header>
 
       {isTopic && (
-        <div className="mb-4">
+        <div className="mb-3">
           <div className="flex items-baseline justify-between text-sm">
             <span className="font-medium">
               {getSkill(q.skillId).name_en} — Level {skillLevel} of 10
@@ -129,7 +129,7 @@ export function QuestionScreen() {
               {getSkill(q.skillId).ladder[skillLevel - 1]}
             </span>
           </div>
-          <div className="mt-2 flex gap-1">
+          <div className="mt-1.5 flex gap-1">
             {Array.from({ length: 10 }, (_, i) => (
               <div
                 key={i}
@@ -153,7 +153,7 @@ export function QuestionScreen() {
         (with a hint, scaffold or choices) still has room to grow without the
         footer jumping around.
       */}
-      <div className="flex flex-col gap-5 py-2">
+      <div className="flex flex-col gap-3 py-1">
         <p className="text-2xl sm:text-3xl leading-snug font-medium animate-rise" key={q.id + lang}>
           {prompt}
         </p>
@@ -200,11 +200,11 @@ export function QuestionScreen() {
         )}
       </div>
 
-      <div className="mt-6 pb-4 space-y-3">
+      <div className="mt-3 pb-3 space-y-2">
         {answering && (
           <>
             {!clueOpen && q.hint && (
-              <button className="w-full text-center text-accent2 py-3 font-medium" onClick={showClue}>
+              <button className="w-full text-center text-accent2 py-2 font-medium" onClick={showClue}>
                 Give me a clue
               </button>
             )}

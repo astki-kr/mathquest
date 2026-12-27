@@ -15,16 +15,16 @@ export function AnswerField({ value, placeholder = 'Your answer', settled }: Pro
     <div
       aria-live="polite"
       aria-label="Your answer"
-      className={`card px-5 py-4 flex items-center justify-center min-h-[72px] transition ${
+      className={`card px-5 py-3 flex items-center justify-center min-h-[56px] transition ${
         value ? 'border-accent2/50' : ''
       } ${settled ? 'opacity-60' : ''}`}
     >
       {value ? (
-        <span className="text-4xl font-semibold tabular-nums tracking-wide break-all text-center">
+        <span className="text-3xl font-semibold tabular-nums tracking-wide break-all text-center">
           {value}
         </span>
       ) : (
-        <span className="text-2xl text-slate-500">{placeholder}</span>
+        <span className="text-xl text-slate-500">{placeholder}</span>
       )}
       {!settled && <span className="caret ml-1" aria-hidden="true" />}
     </div>
